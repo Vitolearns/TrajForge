@@ -1,0 +1,31 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Large model artifacts, engines, and datasets
+checkpoints/
+engines/
+data/
+*.ckpt
+*.pth
+*.pt
+*.bin
+*.onnx
+*.engine
+*.plan
+*.npz
+*.npy
+*.mp4
+*.gif
+
+# Local workspace notes and raw experiment dumps
+docs_local/
+results/raw/
+.local/
