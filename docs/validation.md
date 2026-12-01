@@ -1,6 +1,6 @@
 # TrajForge Validation Report
 
-All numbers on this page are measured directly from reproducible scripts in this repository and archived in [`results/runtime_benchmark.json`](../results/runtime_benchmark.json) (synthetic multi-seed + LitL cut-in) and [`results/navsim_real_eval.json`](../results/navsim_real_eval.json) (70 real-world NAVSIM v2 driving scenes across 3 cities).
+Every number below is measured directly from the scripts in this repository and archived in [`results/runtime_benchmark.json`](../results/runtime_benchmark.json) (synthetic multi-seed parity + closed-loop cut-in) and [`results/navsim_real_eval.json`](../results/navsim_real_eval.json) (70 real-world NAVSIM v2 scenes across Boston, Pittsburgh, and Singapore).
 
 ## 1. Test Environment & Model Configuration
 
@@ -43,7 +43,7 @@ Reproduce commands:
 - `ResNet-34 + FPN` visual backbone: **`6.12 ms`** (`2.9%`)
 - Pure-PyTorch `FactorizedDecoder` (`grid_sample` + multi-head attention): **`206.07 ms`** (`97.1%`)
 
-Because eager PyTorch execution is dominated by small-op kernel launches and memory traffic in the factorized decoder, PyTorch AMP FP16 provides negligible speedup (`209.64 ms`). TensorRT graph fusion eliminates this bottleneck and delivers up to **`11.10x`** speedup on real driving scenes.
+Because eager PyTorch execution is launch- and memory-bound inside the factorized decoder, PyTorch AMP FP16 yields negligible speedup (`209.64 ms`). TensorRT graph fusion collapses the decoder launch overhead and delivers **`11.02×`** speedup on real driving scenes (`209.63 ms -> 19.02 ms`).
 
 ### FP32 vs. FP16 vs. INT8 PTQ (Pure & Mixed Sensitivity Fallback)
 
@@ -57,7 +57,7 @@ Evaluated on `70` independent real-world scenes (Boston, Pittsburgh, Singapore) 
 | TensorRT 10.16 | INT8 Pure (Full-Graph PTQ) | 35.29 | 35.86 | 28.33 Hz | 5.94× | 178.1 MB | 0 | 0.0% | 2514.2 mm | 0.964 m | 1.828 m | 7.978 | 1.4% |
 | **TensorRT 10.16** | **INT8 Mixed (Sensitivity Fallback)** | **22.02** | **22.48** | **45.41 Hz** | **9.52×** | **89.3 MB** | **0** | **10.0%** | **478.6 mm** | **0.646 m** | **1.395 m** | **12.856** | **1.4%** |
 
-### Key Quantization Takeaways
+### Quantization Analysis
 1. **Why Full-Graph `TRT_INT8_pure` Degrades Both Accuracy and Speed (`35.29 ms` vs. `19.02 ms`):**
    - Over `97%` of the network's latency lies in the non-convolutional `FactorizedDecoder` (3D-to-2D projection, `GridSample`, multi-head attention, LayerNorm, Softmax). Quantizing these geometry- and rank-sensitive layers introduces heavy Q/DQ format-conversion overhead (inflating latency to `35.29 ms` and engine size to `178.1 MB`) and collapses Top-1 ranking (`ADE@2s` degrades `+51.6%` to `0.964 m`, predicted EPDMS drops from `12.85` to `7.98`).
 2. **Sensitivity-Aware Mixed-Precision Recovery (`TRT_INT8_mixed`):**
@@ -79,12 +79,12 @@ Evaluating `SafetyGuard` directly over the `200` fine-grained candidates produce
 | `SafetyGuard (Dynamic CV, 4s Hard)` | 0.905 m | **0.0%** | **2.9%** | **0.0%** | 2.74 m/s³ | 28.6% | 8.6% |
 | **`SafetyGuard (Receding-Horizon CV, 2s Hard + 4s Soft)`** | **0.632 m** | **0.0%** | **8.6%** | **0.0%** | **2.44 m/s³** | 24.3% | **0.0%** |
 
-- **Why Receding-Horizon Dynamic CV Beats Both Static 3D and Hard 4s CV:**
+- **Receding-Horizon Dynamic CV vs. Static 3D and Hard 4s CV:**
   1. Freezing moving lead vehicles (`Static 3D Box`) eliminates 2s collisions but triggers `11.4%` false emergency brakes (`ADE@2s = 0.998 m`).
   2. Extending a **hard** linear CV gate across the full `4.0 s` horizon (`Dynamic CV, 4s Hard`) cuts fallbacks to `8.6%` (`ADE@2s = 0.905 m`), but linear CV extrapolation diverges on turning/decelerating agents beyond 2 seconds.
   3. Splitting the check into a **two-zone receding-horizon dynamic CV gate**—a **2.0 s hard spatio-temporal OBB constraint** (where CV prediction has `0.001 m` 1-step median error and matches `52.6 Hz` replanning) plus a **2.0–4.0 s soft clearance penalty**—wins on every metric simultaneously: **`0.0%` real dynamic GT collisions**, **`0.0%` kinematic violations**, **`0.0%` false fallbacks**, **`CV4s` cut from `15.7% -> 8.6%`**, lowest mean peak jerk (**`2.44 m/s³`**, `-13.2%`), and best human-trajectory alignment (**`ADE@2s = 0.632 m`**, beating even unguarded PyTorch FP32 `0.636 m`), at only **`2.73 ms`** average CPU overhead per frame.
-- **Real-World Data Hygiene Case Study (Vanished-Track Teleportation Artifact):**
-  - Initial dynamic evaluation exposed an anomalous `25.7%` 2s collision rate on human GT trajectories. Auditing all `12,521` boxes across `102 × 5` NAVSIM/OpenScene frames revealed `542` degenerate `(0, 0)` vanished-track placeholder boxes near the ego origin and `134` finite-difference velocity spikes (`34–163 m/s`, while all true urban agents move `<= 15 m/s`) that "teleported" distant vanished vehicles onto ego at `t = 0.5 s`. Adding `sanitize_box_annotations()` and defensive speed sanitization (`max_obstacle_speed_mps = 30.0`) inside `SafetyGuard` restored human GT dynamic 2s collisions to **`0/70` (`0.0%`)**.
+- **OpenScene / NAVSIM Vanished-Track Artifact & Defensive Sanitization:**
+  - Early dynamic evaluation showed a spurious `25.7%` 2s collision rate even on human GT trajectories. Auditing all `12,521` boxes across `102 × 5` frames surfaced `542` degenerate `(0, 0)` vanished-track placeholder boxes near ego origin and `134` finite-difference velocity spikes (`34–163 m/s`, whereas real urban agents move `<= 15 m/s`) that projected distant vanished vehicles onto ego at `t = 0.5 s`. Filtering zero-size boxes in `sanitize_box_annotations()` and clamping non-physical speeds (`max_obstacle_speed_mps = 30.0`) inside `SafetyGuard` brought human GT dynamic 2s collisions back to **`0/70` (`0.0%`)**.
 
 ---
 
@@ -100,7 +100,7 @@ During initial TensorRT FP16 engine bring-up on Blackwell (`sm_120`), naive FP16
   1. Replace `clamp(depth, min=1e-5)` with `torch.where(depth > 1e-4, depth, 1.0)` as a safe denominator.
   2. Sanitize out-of-bounds/behind-camera projected coordinates to in-bounds finite values (`0.5`) before calling `F.grid_sample`, then apply the strict `(0, 1)` open-interval validity mask afterward.
   3. Replace `float("-inf")` attention outlier fill with `-1e4` so constant folding never trips FP16 range clipping.
-- **Result:** Eliminated all `NaN`s (`0/70` real scenes + `0/20` synthetic seeds) and all TensorRT `+/-65504` constant-clipping warnings while achieving **`18.94 ms` (`52.80 Hz`, `11.10x` speedup)**.
+- **Result:** Eliminated all `NaN`s (`0/70` real scenes + `0/20` synthetic seeds) and all TensorRT `+/-65504` constant-clipping warnings while achieving **`19.02 ms` (`52.56 Hz`, `11.02x` speedup)**.
 
 ---
 

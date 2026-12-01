@@ -153,7 +153,7 @@ def render_scene_panel(
     if sample.gt_future_traj is not None:
         _plot_traj(sample.gt_future_traj, "Human Expert GT (2.0s)", "#ffffff", ls="--", lw=2.2, marker="s", ms=3.8, z=9)
     _plot_traj(pt_traj, "PyTorch FP32 (Raw)", "#60a5fa", ls="-", lw=2.8, marker="o", ms=3.0, z=7)
-    _plot_traj(fp16_traj, "TensorRT FP16 (19.9ms)", "#facc15", ls=":", lw=2.5, marker="^", ms=3.5, z=8)
+    _plot_traj(fp16_traj, "TensorRT FP16", "#facc15", ls=":", lw=2.5, marker="^", ms=3.5, z=8)
     _plot_traj(int8_traj, "TensorRT INT8-Mixed", "#c084fc", ls="-.", lw=2.0, marker="d", ms=3.0, z=8)
     guard_lbl = "SafetyGuard (Fallback Brake)" if guard_verdict.fallback_triggered else (
         "SafetyGuard Dyn-CV (Override)" if guard_verdict.raw_top1_overridden else "SafetyGuard Dyn-CV (Verified)"
@@ -254,7 +254,7 @@ def main() -> None:
 
     assert torch.cuda.is_available(), "CUDA GPU is required."
     gpu_name = torch.cuda.get_device_name(0)
-    print(f"=== TrajForge M3 Real NAVSIM Evaluation on {gpu_name} ===")
+    print(f"=== TrajForge Real-World NAVSIM Evaluation on {gpu_name} ===")
 
     cfg = TrajForgeConfig(
         use_timm_backbone=True,

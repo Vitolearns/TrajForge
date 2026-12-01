@@ -26,7 +26,6 @@ dist/
 *.gif
 
 # Local workspace notes and raw experiment dumps
-docs_local/
 results/raw/
 .local/
 *.log
