@@ -1,166 +1,93 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 580" width="1280" height="580" role="img" aria-label="TrajForge System Architecture">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 330" width="1160" height="330" role="img" aria-label="TrajForge Pipeline">
   <defs>
-    <linearGradient id="canvasBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090E1A"/>
-      <stop offset="100%" stop-color="#0F172A"/>
-    </linearGradient>
-    <linearGradient id="trtBox" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#172554" stop-opacity="0.65"/>
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.9"/>
-    </linearGradient>
-    <linearGradient id="safeBox" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#064E3B" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.9"/>
-    </linearGradient>
-    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8"/>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#475569"/>
     </marker>
-    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#22C55E"/>
-    </marker>
-    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#EA580C"/>
     </marker>
   </defs>
 
-  <!-- Frame -->
-  <rect x="2" y="2" width="1276" height="576" rx="16" fill="url(#canvasBg)" stroke="#1E293B" stroke-width="2"/>
+  <!-- Clean White Paper Canvas -->
+  <rect x="1" y="1" width="1158" height="328" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
 
-  <!-- Header -->
-  <text x="36" y="42" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">TrajForge End-to-End Inference &amp; Safety Architecture</text>
-  <text x="36" y="64" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" fill="#94A3B8">Zero custom CUDA ops · Static-shape ONNX opset 17 · TensorRT 10.16 (FP16 / INT8-Mixed) · Receding-Horizon Dynamic CV SafetyGuard</text>
+  <!-- Dashed TensorRT Boundary -->
+  <rect x="236" y="26" width="560" height="222" rx="14" fill="#F8FAFC" stroke="#0284C7" stroke-width="1.6" stroke-dasharray="7 5"/>
+  <rect x="256" y="14" width="290" height="24" rx="12" fill="#E0F2FE" stroke="#7DD3FC" stroke-width="1"/>
+  <text x="401" y="30" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#0369A1">TensorRT 10.16 Engine (19.0 ms · 52.6 Hz)</text>
 
-  <!-- Top Runtime Container: Compiled TensorRT Graph -->
-  <rect x="236" y="84" width="676" height="296" rx="14" fill="url(#trtBox)" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <rect x="252" y="72" width="332" height="24" rx="12" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="1.2"/>
-  <text x="418" y="88" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#7DD3FC">TensorRT 10.16 Engine (FP16: 19.0 ms · 52.6 Hz · 0 NaN)</text>
-
-  <!-- STAGE 1: Sensor Inputs -->
-  <g transform="translate(32, 108)">
-    <rect x="0" y="0" width="176" height="254" rx="12" fill="#111827" stroke="#334155" stroke-width="1.4"/>
-    <text x="88" y="26" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#F8FAFC">Sensor Inputs</text>
-
-    <rect x="14" y="42" width="148" height="58" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1"/>
-    <text x="88" y="63" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">3-View Cameras</text>
-    <text x="88" y="80" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#94A3B8">CAM_L0 | F0 | R0</text>
-    <text x="88" y="94" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#38BDF8">[1, 3, 3, 256, 512]</text>
-
-    <rect x="14" y="112" width="148" height="54" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1"/>
-    <text x="88" y="133" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">Ego Dynamics</text>
-    <text x="88" y="150" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#38BDF8">cmd + (v, a)  [1, 8]</text>
-
-    <rect x="14" y="178" width="148" height="60" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1"/>
-    <text x="88" y="199" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">Calibration &amp; Tracks</text>
-    <text x="88" y="216" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#38BDF8">lidar2img [1, 3, 4, 4]</text>
-    <text x="88" y="230" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#F97316">3D OBB + (vx, vy)</text>
+  <!-- Block 1: Inputs -->
+  <g transform="translate(26, 62)">
+    <rect x="0" y="0" width="170" height="162" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.6"/>
+    <text x="85" y="34" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Inputs</text>
+    <line x1="22" y1="48" x2="148" y2="48" stroke="#E2E8F0" stroke-width="1.2"/>
+    <text x="85" y="76" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.5" font-weight="600" fill="#334155">3-View Cameras</text>
+    <text x="85" y="96" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#64748B">3 × 256 × 512</text>
+    <text x="85" y="126" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.5" font-weight="600" fill="#334155">Ego State + Proj</text>
+    <text x="85" y="146" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#64748B">8D + lidar2img</text>
   </g>
 
-  <!-- Arrow Input -> Backbone -->
-  <line x1="208" y1="178" x2="250" y2="178" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+  <!-- Arrow 1 -> 2 -->
+  <line x1="196" y1="143" x2="252" y2="143" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
 
-  <!-- STAGE 2: Visual Backbone -->
-  <g transform="translate(256, 114)">
-    <rect x="0" y="0" width="174" height="248" rx="12" fill="#111827" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="1.4"/>
-    <text x="87" y="28" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#F8FAFC">Visual Encoder</text>
-    <rect x="20" y="42" width="134" height="22" rx="11" fill="#3B0764" stroke="#C084FC" stroke-width="1"/>
-    <text x="87" y="57" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#E9D5FF">INT8-Safe Backbone</text>
-
-    <rect x="14" y="78" width="146" height="62" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1"/>
-    <text x="87" y="100" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#E2E8F0">ResNet-34 + FPN</text>
-    <text x="87" y="118" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#94A3B8">4-Scale Pyramid</text>
-    <text x="87" y="132" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#7DD3FC">C = 256 per view</text>
-
-    <rect x="14" y="156" width="146" height="76" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
-    <text x="87" y="177" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Weight Parity</text>
-    <text x="87" y="196" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#22C55E">strict=True (50.88M)</text>
-    <text x="87" y="212" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#94A3B8">0 missing / 0 extra</text>
-    <text x="87" y="226" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#94A3B8">6.1 ms eager (2.9%)</text>
+  <!-- Block 2: Backbone -->
+  <g transform="translate(260, 62)">
+    <rect x="0" y="0" width="194" height="162" rx="12" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.6"/>
+    <text x="97" y="36" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Visual Backbone</text>
+    <line x1="22" y1="50" x2="172" y2="50" stroke="#E2E8F0" stroke-width="1.2"/>
+    <text x="97" y="84" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14.5" font-weight="600" fill="#0369A1">ResNet-34 + FPN</text>
+    <text x="97" y="110" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" fill="#475569">4-Scale Features</text>
+    <rect x="34" y="124" width="126" height="24" rx="12" fill="#F3E8FF"/>
+    <text x="97" y="140" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="600" fill="#7E22CE">FP16 / INT8-Safe</text>
   </g>
 
-  <!-- Arrow Backbone -> Decoder -->
-  <line x1="430" y1="238" x2="458" y2="238" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+  <!-- Arrow 2 -> 3 -->
+  <line x1="454" y1="143" x2="492" y2="143" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
 
-  <!-- STAGE 3: Factorized Decoder -->
-  <g transform="translate(464, 114)">
-    <rect x="0" y="0" width="430" height="248" rx="12" fill="#111827" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="1.4"/>
-    <text x="215" y="28" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#F8FAFC">Factorized Coarse-to-Fine Decoder</text>
-    <text x="215" y="45" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#FACC15">ONNX-Native F.grid_sample · FP16 Depth-Safe · Level-Wise Accumulation</text>
+  <!-- Block 3: Factorized Decoder -->
+  <g transform="translate(500, 62)">
+    <rect x="0" y="0" width="274" height="162" rx="12" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.6"/>
+    <text x="137" y="36" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Factorized Decoder</text>
+    <line x1="22" y1="50" x2="252" y2="50" stroke="#E2E8F0" stroke-width="1.2"/>
 
-    <!-- Path Branch -->
-    <rect x="16" y="60" width="192" height="84" rx="8" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="1.1"/>
-    <text x="112" y="81" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#E0F2FE">Geometric Path Branch</text>
-    <text x="112" y="100" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#38BDF8">1024 → 128 → 20 paths</text>
-    <text x="112" y="118" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#94A3B8">Deformable 3D→2D sampling</text>
-    <text x="112" y="134" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#22C55E">max diff 8.79e-07 vs CUDA</text>
+    <rect x="18" y="62" width="112" height="44" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="74" y="81" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#1E40AF">Path Branch</text>
+    <text x="74" y="98" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3B82F6">1024 → 20</text>
 
-    <!-- Velocity Branch -->
-    <rect x="222" y="60" width="192" height="84" rx="8" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="1.1"/>
-    <text x="318" y="81" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#E0F2FE">Velocity Profile Branch</text>
-    <text x="318" y="100" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#38BDF8">256 → 64 → 10 speeds</text>
-    <text x="318" y="118" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#94A3B8">High-level cross-attention</text>
-    <text x="318" y="134" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#94A3B8">Ego status conditioned</text>
+    <rect x="144" y="62" width="112" height="44" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="200" y="81" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#1E40AF">Speed Branch</text>
+    <text x="200" y="98" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3B82F6">256 → 10</text>
 
-    <!-- Arrows down to Fine Scorer -->
-    <line x1="112" y1="144" x2="170" y2="164" stroke="#38BDF8" stroke-width="1.6" marker-end="url(#arrowCyan)"/>
-    <line x1="318" y1="144" x2="260" y2="164" stroke="#38BDF8" stroke-width="1.6" marker-end="url(#arrowCyan)"/>
-
-    <!-- Fine Scorer -->
-    <rect x="16" y="168" width="398" height="66" rx="8" fill="#0F172A" stroke="#FACC15" stroke-opacity="0.65" stroke-width="1.2"/>
-    <text x="215" y="189" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FEF08A">Fine Trajectory Scoring (20 × 10 = 200 Candidates)</text>
-    <text x="215" y="208" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#CBD5E1">8 EPDMS Heads (FP32-pinned in INT8-Mixed): NC · DAC · DDC · TLC · TTC · EP · LK · HC</text>
-    <text x="215" y="224" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#94A3B8">Outputs: candidate_trajectories [1, 200, 8, 3]  +  metric_logits [1, 8, 200]</text>
+    <text x="137" y="131" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="600" fill="#334155">200 Candidates × 8 EPDMS Heads</text>
+    <text x="137" y="150" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#64748B">ONNX GridSample · FP16-safe</text>
   </g>
 
-  <!-- Arrow Decoder -> SafetyGuard -->
-  <line x1="912" y1="238" x2="942" y2="238" stroke="#22C55E" stroke-width="2.2" marker-end="url(#arrowGreen)"/>
+  <!-- Arrow 3 -> 4 -->
+  <line x1="774" y1="143" x2="824" y2="143" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
 
-  <!-- STAGE 4: Receding-Horizon Dynamic SafetyGuard -->
-  <g transform="translate(948, 84)">
-    <rect x="0" y="0" width="300" height="296" rx="14" fill="url(#safeBox)" stroke="#22C55E" stroke-opacity="0.7" stroke-width="1.6"/>
-    <text x="150" y="28" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#ECFDF5">Dynamic SafetyGuard</text>
-    <text x="150" y="45" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#86EFAC">Receding-Horizon · 2.73 ms CPU</text>
-
-    <rect x="16" y="58" width="268" height="46" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
-    <text x="150" y="77" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E2E8F0">1. Learned Risk &amp; Physical Kinematics</text>
-    <text x="150" y="94" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#86EFAC">EPDMS floors · lat_a · jerk  →  0.0% viol</text>
-
-    <rect x="16" y="114" width="268" height="62" rx="8" fill="#0F172A" stroke="#22C55E" stroke-opacity="0.55" stroke-width="1.2"/>
-    <text x="150" y="133" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#BBF7D0">2. Spatio-Temporal CV 3D OBB Gate</text>
-    <text x="150" y="150" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#CBD5E1">0–2s Hard (0.25s sub-step) + 2–4s Soft</text>
-    <text x="150" y="166" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#FACC15">3-circle ego vs. OBB · spike sanitizer</text>
-
-    <rect x="16" y="186" width="268" height="44" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
-    <text x="150" y="205" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#E2E8F0">3. Temporal Hysteresis &amp; Fallback</text>
-    <text x="150" y="221" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#94A3B8">Anti-chatter + deterministic min-risk stop</text>
-
-    <rect x="16" y="242" width="268" height="40" rx="8" fill="#14532D" stroke="#22C55E" stroke-width="1.2"/>
-    <text x="150" y="260" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Verified Trajectory [8, 3]</text>
-    <text x="150" y="275" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" fill="#DCFCE7">0.0% Dyn Coll · 0.0% FB · 0.632 m ADE</text>
+  <!-- Block 4: SafetyGuard -->
+  <g transform="translate(832, 62)">
+    <rect x="0" y="0" width="206" height="162" rx="12" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.7"/>
+    <text x="103" y="36" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#14532D">SafetyGuard</text>
+    <line x1="22" y1="50" x2="184" y2="50" stroke="#BBF7D0" stroke-width="1.2"/>
+    <text x="103" y="78" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.5" font-weight="600" fill="#166534">Risk &amp; Kinematics</text>
+    <text x="103" y="104" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.5" font-weight="600" fill="#166534">2s Hard + 4s Soft CV</text>
+    <text x="103" y="130" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" fill="#15803D">Hysteresis &amp; Fallback</text>
+    <text x="103" y="150" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#475569">2.7 ms CPU</text>
   </g>
 
-  <!-- Track bypass arrow from Sensor Inputs to SafetyGuard -->
-  <path d="M 120 362 L 120 406 L 1098 406 L 1098 386" fill="none" stroke="#F97316" stroke-opacity="0.75" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrowSlate)"/>
-  <rect x="380" y="394" width="460" height="22" rx="11" fill="#0F172A" stroke="#F97316" stroke-opacity="0.45" stroke-width="1"/>
-  <text x="610" y="409" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#FDBA74">Sanitized Dynamic 3D Obstacles (cx, cy, l, w, yaw, vx, vy)  →  SafetyGuard</text>
+  <!-- Arrow 4 -> Output -->
+  <line x1="1038" y1="143" x2="1064" y2="143" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
 
-  <!-- Bottom Strip: 3-Layer Verification Stack -->
-  <g transform="translate(32, 438)">
-    <rect x="0" y="0" width="1216" height="114" rx="12" fill="#111827" stroke="#334155" stroke-width="1.4"/>
-    <text x="20" y="24" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#94A3B8">THREE-LAYER VERIFICATION STACK</text>
-
-    <rect x="20" y="36" width="376" height="64" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1"/>
-    <text x="34" y="56" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#E0F2FE">Layer 1 · CPU Unit &amp; Operator Parity CI</text>
-    <text x="34" y="75" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#94A3B8">15 pytest specs · zero weights or GPU</text>
-    <text x="34" y="91" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#22C55E">CUDA-ref 8.79e-07 · ORT 0.0 traj diff</text>
-
-    <rect x="420" y="36" width="376" height="64" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1"/>
-    <text x="434" y="56" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#FEF08A">Layer 2 · Real-World NAVSIM v2 Replay</text>
-    <text x="434" y="75" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#94A3B8">70 eval + 32 INT8 calib scenes (3 cities)</text>
-    <text x="434" y="91" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#FACC15">FP32 / FP16 / INT8-Pure / INT8-Mixed + GT</text>
-
-    <rect x="820" y="36" width="376" height="64" rx="8" fill="#1E293B" stroke="#475569" stroke-width="1"/>
-    <text x="834" y="56" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#BBF7D0">Layer 3 · Latency-in-the-Loop (LitL) Cut-In</text>
-    <text x="834" y="75" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#94A3B8">Async delay &amp; frame-drop closed-loop sim</text>
-    <text x="834" y="91" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" fill="#22C55E">212 ms Collision → 19.9 ms Safe Stop (3.12 m)</text>
+  <!-- Output Pill -->
+  <g transform="translate(1070, 96)">
+    <rect x="0" y="0" width="66" height="94" rx="12" fill="#0F172A"/>
+    <text x="33" y="42" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.5" font-weight="700" fill="#FFFFFF">Traj</text>
+    <text x="33" y="64" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" fill="#86EFAC">[8, 3]</text>
   </g>
+
+  <!-- Bypass Track Arrow: Dynamic 3D Obstacles -->
+  <path d="M 111 224 L 111 286 L 935 286 L 935 232" fill="none" stroke="#EA580C" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arrOrange)"/>
+  <rect x="366" y="271" width="330" height="30" rx="15" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+  <text x="531" y="291" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5" font-weight="600" fill="#C2410C">3D Obstacle Tracks (OBB + velocity)</text>
 </svg>

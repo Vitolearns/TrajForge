@@ -18,20 +18,20 @@ def build_benchmark_figure(real_eval_json: Path, out_path: Path) -> None:
     fig, (ax1, ax2) = plt.subplots(
         1,
         2,
-        figsize=(14.6, 5.2),
+        figsize=(13.6, 4.6),
         dpi=180,
-        facecolor="#0B1120",
-        gridspec_kw={"width_ratios": [1.05, 1.05], "wspace": 0.28},
+        facecolor="#FFFFFF",
+        gridspec_kw={"width_ratios": [1.08, 1.0], "wspace": 0.26},
     )
 
     # --- Left Panel: Latency & Speedup across Backends ---
-    ax1.set_facecolor("#111827")
+    ax1.set_facecolor("#FFFFFF")
     order = [
-        ("PyTorch_FP32", "PyTorch\nFP32", "#64748B"),
-        ("TRT_INT8_pure", "TRT INT8\nPure (PTQ)", "#EF4444"),
-        ("TRT_FP32", "TRT\nFP32", "#38BDF8"),
-        ("TRT_INT8_mixed", "TRT INT8\nMixed (89 MB)", "#C084FC"),
-        ("TRT_FP16", "TRT FP16\n(Default)", "#22C55E"),
+        ("PyTorch_FP32", "PyTorch FP32", "#94A3B8"),
+        ("TRT_INT8_pure", "TRT INT8 Pure", "#EF4444"),
+        ("TRT_FP32", "TRT FP32", "#0EA5E9"),
+        ("TRT_INT8_mixed", "TRT INT8 Mixed", "#8B5CF6"),
+        ("TRT_FP16", "TRT FP16", "#16A34A"),
     ]
     labels = [x[1] for x in order]
     means = [prec[x[0]]["mean_ms"] for x in order]
@@ -40,40 +40,42 @@ def build_benchmark_figure(real_eval_json: Path, out_path: Path) -> None:
     colors = [x[2] for x in order]
 
     y = np.arange(len(order))
-    bars = ax1.barh(y, means, height=0.58, color=colors, edgecolor="#E2E8F0", linewidth=0.6, alpha=0.92, zorder=3)
+    bars = ax1.barh(y, means, height=0.55, color=colors, alpha=0.92, zorder=3)
     ax1.set_yticks(y)
-    ax1.set_yticklabels(labels, color="#E2E8F0", fontsize=9.2, fontweight="bold")
+    ax1.set_yticklabels(labels, color="#0F172A", fontsize=9.8, fontweight="bold")
     ax1.invert_yaxis()
     ax1.set_xscale("log")
-    ax1.set_xlim(10, 620)
-    ax1.set_xlabel("Mean Inference Latency (ms, log scale — lower is better)", color="#CBD5E1", fontsize=9.5)
-    ax1.set_title("RTX 5090 Real-Scene Latency & Accuracy (70 Scenes)", color="#F8FAFC", fontsize=11.5, fontweight="bold", pad=10)
-    ax1.grid(True, axis="x", which="major", color="#1E293B", linestyle="--", linewidth=0.8, zorder=0)
-    ax1.tick_params(colors="#94A3B8", labelsize=8.8)
-    for sp in ax1.spines.values():
-        sp.set_edgecolor("#334155")
+    ax1.set_xlim(10, 820)
+    ax1.set_xlabel("Mean Latency (ms, log scale — lower is better)", color="#334155", fontsize=9.8)
+    ax1.set_title("Latency & ADE on 70 Real NAVSIM v2 Scenes (RTX 5090)", color="#0F172A", fontsize=11, fontweight="bold", pad=12)
+    ax1.grid(True, axis="x", which="major", color="#E2E8F0", linestyle="--", linewidth=0.8, zorder=0)
+    ax1.tick_params(colors="#475569", labelsize=9)
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+    ax1.spines["left"].set_color("#CBD5E1")
+    ax1.spines["bottom"].set_color("#CBD5E1")
 
     for bar, ms, sp, ade in zip(bars, means, speedups, ades):
-        tag = f" {ms:.1f} ms ({sp:.1f}×) | ADE {ade:.3f}m"
+        tag = f" {ms:.1f} ms ({sp:.1f}×) · ADE {ade:.3f}m"
         ax1.text(
-            ms * 1.07,
+            ms * 1.08,
             bar.get_y() + bar.get_height() / 2.0,
             tag,
             va="center",
             ha="left",
-            color="#F8FAFC",
-            fontsize=8.6,
+            color="#1E293B",
+            fontsize=8.8,
             fontweight="bold",
         )
 
     # --- Right Panel: SafetyGuard Ablation (ADE vs Collision & Fallback) ---
-    ax2.set_facecolor("#111827")
+    ax2.set_facecolor("#FFFFFF")
     policies = [
         ("raw_argmax", "Raw\nArgmax"),
         ("safety_guard_kin_risk", "Kin +\nRisk"),
         ("safety_guard_static_3d", "Static\n3D Box"),
         ("safety_guard_dynamic_cv_4s", "Dyn CV\n(4s Hard)"),
-        ("safety_guard_dynamic_cv_rh", "Receding\nDyn CV ★"),
+        ("safety_guard_dynamic_cv_rh", "Receding\nDyn CV"),
     ]
     p_labels = [p[1] for p in policies]
     p_ade = [abl[p[0]]["mean_ade_2s_m"] for p in policies]
@@ -81,37 +83,36 @@ def build_benchmark_figure(real_eval_json: Path, out_path: Path) -> None:
     p_coll = [abl[p[0]]["dyn_gt_collision_rate_2s"] * 100.0 for p in policies]
 
     x = np.arange(len(policies))
-    bar_colors = ["#64748B", "#38BDF8", "#F97316", "#FACC15", "#22C55E"]
-    b_ade = ax2.bar(x, p_ade, width=0.52, color=bar_colors, edgecolor="#E2E8F0", linewidth=0.6, alpha=0.92, zorder=3)
+    bar_colors = ["#94A3B8", "#0EA5E9", "#F97316", "#EAB308", "#16A34A"]
+    b_ade = ax2.bar(x, p_ade, width=0.52, color=bar_colors, alpha=0.92, zorder=3)
     ax2.set_xticks(x)
-    ax2.set_xticklabels(p_labels, color="#E2E8F0", fontsize=8.8, fontweight="bold")
-    ax2.set_ylim(0.0, 1.28)
-    ax2.set_ylabel("Human GT ADE@2s (m — lower is better)", color="#CBD5E1", fontsize=9.5)
-    ax2.set_title("SafetyGuard Real-Road Ablation (TRT FP16, 70 Scenes)", color="#F8FAFC", fontsize=11.5, fontweight="bold", pad=10)
-    ax2.grid(True, axis="y", color="#1E293B", linestyle="--", linewidth=0.8, zorder=0)
-    ax2.tick_params(colors="#94A3B8", labelsize=8.8)
-    for sp in ax2.spines.values():
-        sp.set_edgecolor("#334155")
+    ax2.set_xticklabels(p_labels, color="#0F172A", fontsize=9.2, fontweight="bold")
+    ax2.set_ylim(0.0, 1.26)
+    ax2.set_ylabel("Human GT ADE@2s (m — lower is better)", color="#334155", fontsize=9.8)
+    ax2.set_title("SafetyGuard Ablation (TRT FP16, 70 Scenes)", color="#0F172A", fontsize=11, fontweight="bold", pad=12)
+    ax2.grid(True, axis="y", color="#E2E8F0", linestyle="--", linewidth=0.8, zorder=0)
+    ax2.tick_params(colors="#475569", labelsize=9)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+    ax2.spines["left"].set_color("#CBD5E1")
+    ax2.spines["bottom"].set_color("#CBD5E1")
 
     # Reference dashed line for PyTorch FP32 unguarded ADE (0.636 m)
-    ax2.axhline(0.636, color="#94A3B8", linestyle=":", linewidth=1.3, zorder=2, label="PyTorch FP32 Baseline (0.636 m)")
-    ax2.legend(loc="upper left", fontsize=8.3, facecolor="#0B1120", edgecolor="#334155", labelcolor="#CBD5E1")
+    ax2.axhline(0.636, color="#64748B", linestyle=":", linewidth=1.3, zorder=2, label="PyTorch FP32 (0.636 m)")
+    ax2.legend(loc="upper left", frameon=True, fontsize=8.6, facecolor="#FFFFFF", edgecolor="#E2E8F0", labelcolor="#334155")
 
     for bar, ade, coll, fb in zip(b_ade, p_ade, p_coll, p_fb):
         cx = bar.get_x() + bar.get_width() / 2.0
-        ax2.text(cx, ade + 0.025, f"{ade:.3f}m", ha="center", va="bottom", color="#F8FAFC", fontsize=8.8, fontweight="bold")
-        status_col = "#86EFAC" if (coll == 0.0 and fb == 0.0) else ("#FCA5A5" if fb > 0 else "#FDE047")
-        badge = f"Coll {coll:.1f}%\nFB {fb:.1f}%"
+        ax2.text(cx, ade + 0.025, f"{ade:.3f}m", ha="center", va="bottom", color="#0F172A", fontsize=9.0, fontweight="bold")
         ax2.text(
             cx,
-            ade * 0.45,
-            badge,
+            0.05,
+            f"Coll {coll:.1f}%\nFB {fb:.1f}%",
             ha="center",
-            va="center",
-            color=status_col,
-            fontsize=7.9,
+            va="bottom",
+            color="#FFFFFF",
+            fontsize=8.0,
             fontweight="bold",
-            bbox=dict(facecolor="#0B1120", edgecolor=status_col, alpha=0.82, boxstyle="round,pad=0.25", linewidth=0.8),
             zorder=5,
         )
 

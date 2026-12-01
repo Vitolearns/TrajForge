@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 84" width="420" height="84" role="img" aria-label="TrajForge">
+  <g transform="translate(8, 10)">
+    <rect x="0" y="0" width="64" height="64" rx="14" fill="#0F172A"/>
+    <path d="M 16 50 C 20 35, 30 26, 48 16" fill="none" stroke="#38BDF8" stroke-opacity="0.38" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M 16 50 C 28 40, 38 37, 50 34" fill="none" stroke="#38BDF8" stroke-opacity="0.30" stroke-width="2.0" stroke-linecap="round"/>
+    <path d="M 16 50 C 22 33, 33 22, 48 16" fill="none" stroke="#22C55E" stroke-width="3.8" stroke-linecap="round"/>
+    <circle cx="16" cy="50" r="3.6" fill="#38BDF8"/>
+    <circle cx="48" cy="16" r="4.4" fill="#22C55E"/>
+  </g>
+  <text x="90" y="60" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="54" font-weight="800" letter-spacing="-1.6" fill="#0F172A">Traj<tspan fill="#0284C7">Forge</tspan></text>
+</svg>
