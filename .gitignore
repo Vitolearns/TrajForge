@@ -10,9 +10,9 @@ build/
 dist/
 
 # Large model artifacts, engines, and datasets
-checkpoints/
-engines/
-data/
+/checkpoints/
+/engines/
+/data/
 *.ckpt
 *.pth
 *.pt

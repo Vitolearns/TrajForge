@@ -1,6 +1,6 @@
 # TrajForge Validation Report
 
-All numbers on this page are measured directly from reproducible scripts in this repository and archived in [`results/runtime_benchmark.json`](../results/runtime_benchmark.json).
+All numbers on this page are measured directly from reproducible scripts in this repository and archived in [`results/runtime_benchmark.json`](../results/runtime_benchmark.json) (synthetic multi-seed + LitL cut-in) and [`results/navsim_real_eval.json`](../results/navsim_real_eval.json) (70 real-world NAVSIM v2 driving scenes across 3 cities).
 
 ## 1. Test Environment & Model Configuration
 
@@ -11,12 +11,17 @@ All numbers on this page are measured directly from reproducible scripts in this
 | **Software Stack** | Python `3.12.3`, PyTorch `2.11.0+cu128`, CUDA `12.8`, ONNX `1.23.2`, ONNX Runtime `1.32.0`, TensorRT `10.16.1.11` |
 | **Model & Checkpoint** | `TrajForgePlanner` (`50.88M` params) loaded with upstream `sparsedrive_navsimv2_90p3.ckpt` (`strict=True`, `0` missing / `0` unexpected keys) + `path_1024.npy`, `velocity_256.npy`, `trajectory_1024_256.npz` |
 | **Static Input Signature** | `B=1`, `imgs=[1, 3, 3, 256, 512]`, `status_feature=[1, 8]`, `projection_mat=[1, 3, 4, 4]`, `image_wh=[1, 3, 2]` |
+| **Real-World Dataset** | Official NAVSIM v2.2 `warmup_two_stage` (`openscene_meta_datas` + `sensor_blobs`, `102` real scenes across Boston, Pittsburgh, Singapore; `1920x1080` RGB views, avg `23.9` 3D GT boxes/frame, 2.0 s human GT trajectory) split strictly into **`32` INT8 entropy calibration scenes** + **`70` independent evaluation scenes** |
 | **Timing Protocol** | 30 warmup iterations + 150 timed iterations using CUDA Events (`torch.cuda.Event`) on a dedicated non-default CUDA stream for TensorRT |
 
-Reproduce command:
+Reproduce commands:
 
 ```bash
+# Synthetic latency, FP16 parity & LitL cut-in benchmark
 .venv/bin/python scripts/benchmark_runtime.py --iters 150 --parity-samples 20
+
+# Real-world 70-scene NAVSIM v2 multi-precision (FP32/FP16/INT8) + SafetyGuard ablation + visualization
+.venv/bin/python scripts/eval_navsim_real.py --calib-scenes 32 --bench-iters 150
 ```
 
 ---
@@ -32,45 +37,68 @@ Reproduce command:
 
 ---
 
-## 3. RTX 5090 Inference Latency & Multi-Sample Precision Parity
+## 3. Real-World NAVSIM v2 Multi-Precision Benchmark (70 Independent Scenes)
 
 ### Stage Breakdown (PyTorch Eager FP32)
 - `ResNet-34 + FPN` visual backbone: **`6.12 ms`** (`2.9%`)
 - Pure-PyTorch `FactorizedDecoder` (`grid_sample` + multi-head attention): **`206.07 ms`** (`97.1%`)
 
-Because the eager PyTorch decoder is dominated by small-op kernel launch and memory traffic rather than dense GEMM compute, PyTorch AMP FP16 provides negligible speedup (`209.64 ms`). TensorRT graph fusion eliminates this bottleneck and delivers an order-of-magnitude speedup.
+Because eager PyTorch execution is dominated by small-op kernel launches and memory traffic in the factorized decoder, PyTorch AMP FP16 provides negligible speedup (`209.64 ms`). TensorRT graph fusion eliminates this bottleneck and delivers up to **`11.10x`** speedup on real driving scenes.
 
-### Runtime & 20-Sample Parity Comparison
+### FP32 vs. FP16 vs. INT8 PTQ (Pure & Mixed Sensitivity Fallback)
 
-| Backend | Precision | Mean (ms) | P50 (ms) | P95 (ms) | P99 (ms) | Throughput | Speedup vs. PT FP32 | Engine Size | NaN Count (20 runs) | Top-1 Exact Match | Mean L2 Drift |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| PyTorch Eager | FP32 | 212.01 | 211.56 | 217.48 | 219.81 | 4.72 Hz | 1.00× | — | 0 | Baseline | 0.0000 m |
-| PyTorch AMP | FP16 | 209.64 | 209.38 | 214.47 | 215.95 | 4.77 Hz | 1.01× | — | 0 | 15/20 (75%) | 0.0514 m |
-| TensorRT 10.16 | FP32 | 27.55 | 27.37 | 28.76 | 29.55 | 36.30 Hz | 7.70× | 248.0 MB | 0 | 17/20 (85%) | 0.0485 m |
-| **TensorRT 10.16** | **FP16 (Pure)** | **19.87** | **19.50** | **21.65** | **22.23** | **50.32 Hz** | **10.67×** | **116.1 MB** | **0** | **15/20 (75%)** | **0.0068 m** |
-| TensorRT 10.16 | FP16 (Mixed FP32-guarded) | 22.48 | 22.15 | 24.56 | 25.03 | 44.48 Hz | 9.43× | 116.6 MB | 0 | 14/20 (70%) | 0.0552 m |
+Evaluated on `70` independent real-world scenes (Boston, Pittsburgh, Singapore) after calibrating INT8 entropy scales exclusively on `32` held-out real scenes:
 
-> **Note on Top-1 Index Match vs. Physical L2 Drift:** In a dense `1024 × 256` vocabulary pruned to 200 fine candidates, neighboring candidate trajectories are separated by only millimeters and frequently have near-tied scores under synthetic inputs. Small TF32/FP16 accumulation differences can switch the selected index between two virtually identical trajectories while keeping physical mean L2 drift at **`6.8 mm` (`0.0068 m`)** for TensorRT FP16.
+| Backend | Precision Strategy | Mean (ms) | P95 (ms) | Throughput | Speedup | Engine Size | NaN (70 scenes) | Top-1 Exact Match | Mean L2 Drift vs. PT | Human GT ADE@2s | Human GT FDE@2s | Pred EPDMS | 2s Box Coll. |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| PyTorch Eager | FP32 | 210.21 | 215.02 | 4.76 Hz | 1.00× | — | 0 | 100.0% | 0.0 mm | 0.636 m | 1.367 m | 12.847 | 1.4% |
+| TensorRT 10.16 | FP32 | 26.99 | 27.47 | 37.05 Hz | 7.79× | 248.0 MB | 0 | **100.0%** | **0.0 mm** | **0.636 m** | **1.367 m** | 12.848 | 1.4% |
+| **TensorRT 10.16** | **FP16 (Recommended)** | **18.94** | **19.14** | **52.80 Hz** | **11.10×** | **116.1 MB** | **0** | **82.9%** | **57.2 mm** | **0.645 m** | **1.376 m** | **12.848** | **1.4%** |
+| TensorRT 10.16 | INT8 Pure (Full-Graph PTQ) | 35.58 | 36.29 | 28.11 Hz | 5.91× | 178.1 MB | 0 | 0.0% | 2514.2 mm | 0.964 m | 1.828 m | 7.978 | 1.4% |
+| **TensorRT 10.16** | **INT8 Mixed (Sensitivity Fallback)** | **22.11** | **22.66** | **45.24 Hz** | **9.51×** | **89.3 MB** | **0** | **10.0%** | **478.6 mm** | **0.646 m** | **1.395 m** | **12.856** | **1.4%** |
+
+### Key Quantization Takeaways
+1. **Why Full-Graph `TRT_INT8_pure` Degrades Both Accuracy and Speed (`35.58 ms` vs. `18.94 ms`):**
+   - Over `97%` of the network's latency lies in the non-convolutional `FactorizedDecoder` (3D-to-2D projection, `GridSample`, multi-head attention, LayerNorm, Softmax). Quantizing these geometry- and rank-sensitive layers introduces heavy Q/DQ format-conversion overhead (inflating latency to `35.58 ms` and engine size to `178.1 MB`) and collapses Top-1 ranking (`ADE@2s` degrades `+51.6%` to `0.964 m`, predicted EPDMS drops from `12.85` to `7.98`).
+2. **Sensitivity-Aware Mixed-Precision Recovery (`TRT_INT8_mixed`):**
+   - Quantizing the `ResNet-34 + FPN` visual encoder in INT8 while pinning deformable sampling, attention normalization, and coarse/fine scoring MLPs to FP16 and the 8 EPDMS `metric_heads` to FP32 cuts engine footprint to the smallest overall (**`89.3 MB`**, `-64%` vs. FP32 / `-23%` vs. FP16), recovers **`1.61x`** latency over pure INT8 (`22.11 ms`, `45.24 Hz`), and restores real-world planning accuracy (**`ADE@2s = 0.646 m`**, predicted EPDMS `12.856`).
+3. **Deployment Recommendation:**
+   - Use **`TRT_FP16`** (`18.94 ms`, `52.8 Hz`, `11.10x` speedup, `82.9%` Top-1 match, `+9 mm` ADE delta) as the Pareto-optimal default on RTX 5090 / FP16-strong GPUs, and **`TRT_INT8_mixed`** (`89.3 MB`, `22.11 ms`, `+10 mm` ADE delta) where memory bandwidth or flash storage is strictly constrained.
 
 ---
 
-## 4. Engineering Case Study: Eliminating TensorRT FP16 `NaN` Overflow
+## 4. Real-World `SafetyGuard` Ablation (70 NAVSIM v2 Scenes, TensorRT FP16)
+
+Evaluating `SafetyGuard` directly over the `200` fine-grained candidates produced by TensorRT FP16 (`18.94 ms`):
+
+| Selection Policy | Human GT ADE@2s | 2s Static-Box Coll. | 4s Static-Box Coll. | Kinematic Violation Rate | Mean Peak Jerk | Top-1 Override Rate | Fallback Brake Rate |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `Raw Argmax` (Baseline) | 0.645 m | 1.4% | 14.3% | 5.7% | 2.81 m/s³ | 0.0% | 0.0% |
+| **`SafetyGuard (Kin + Risk)`** | **0.634 m** | 1.4% | 14.3% | **0.0%** | **2.52 m/s³** | 10.0% | **0.0%** |
+| `SafetyGuard (Full + 3D Static Box)` | 0.998 m | **0.0%** | **1.4%** | **0.0%** | 2.86 m/s³ | 27.1% | 11.4% |
+
+- **`SafetyGuard (Kin + Risk)` delivers a pure win:** Applying learned compliance probability floors + physical lateral-accel/jerk bounds + smoothness re-ranking eliminates all kinematic violations (`5.7% -> 0.0%`), cuts peak jerk by **`10.1%`** (`2.81 -> 2.52 m/s³`), triggers **`0.0%`** false emergency brakes, and slightly improves real human-driving alignment (`ADE@2s: 0.645 m -> 0.634 m`).
+- **Static vs. Dynamic 3D Clearance Trade-Off:** Adding current-frame static 3D bounding-box clearance cuts 2s box collisions to **`0.0%`** and 4s box collisions from **`14.3% -> 1.4%`**, but treating moving lead vehicles as static over a 4-second horizon induces `11.4%` conservative braking fallbacks (`ADE@2s = 0.998 m`). Production integration should pair geometric clearance with constant-velocity or learned agent motion forecasts.
+
+---
+
+## 5. Engineering Case Study: Eliminating TensorRT FP16 `NaN` Overflow
 
 During initial TensorRT FP16 engine bring-up on Blackwell (`sm_120`), naive FP16 conversion produced **100% `NaN`** outputs across all 200 trajectory scores (`1600/1600` metric logits `NaN`), whereas PyTorch AMP FP16 produced `0 NaN`.
 
 - **Root Cause (verified via 13-layer intermediate TensorRT output probes):**
   1. `DeformableFeatureAggregation.project_points()` clamped behind-camera depths (`depth <= 0`) to `1e-5` before dividing `u / depth`.
   2. Under FP16, `1 / 1e-5 = 100,000` exceeds the FP16 finite maximum (`65,504`), overflowing to `±Inf`.
-  3. While PyTorch `F.grid_sample` silently zeros out `±Inf` coordinates, TensorRT's fused `GridSample` emits `NaN` on `±Inf` inputs. Subsequent multiplication by `valid_mask = 0` yields `NaN * 0 = NaN`, which propagates through `sum(dim=2)` into every path and trajectory score.
+  3. While PyTorch `F.grid_sample` silently zeros out `±Inf` coordinates, TensorRT's fused `GridSample` emits `NaN` on `±Inf` inputs. Subsequent multiplication by `valid_mask = 0` yields `NaN * 0 = NaN`, propagating through `sum(dim=2)` into every path and trajectory score.
 - **Fix (`src/trajforge/models/decoder.py` & `src/trajforge/ops/deformable_sampling.py`):**
   1. Replace `clamp(depth, min=1e-5)` with `torch.where(depth > 1e-4, depth, 1.0)` as a safe denominator.
   2. Sanitize out-of-bounds/behind-camera projected coordinates to in-bounds finite values (`0.5`) before calling `F.grid_sample`, then apply the strict `(0, 1)` open-interval validity mask afterward.
   3. Replace `float("-inf")` attention outlier fill with `-1e4` so constant folding never trips FP16 range clipping.
-- **Result:** Eliminated all `NaN`s (`0/20` samples) and all TensorRT `+/-65504` constant-clipping warnings while achieving **`19.87 ms` (`50.32 Hz`)** and **`6.8 mm`** mean L2 drift.
+- **Result:** Eliminated all `NaN`s (`0/70` real scenes + `0/20` synthetic seeds) and all TensorRT `+/-65504` constant-clipping warnings while achieving **`18.94 ms` (`52.80 Hz`, `11.10x` speedup)**.
 
 ---
 
-## 5. Closed-Loop Latency-in-the-Loop (LitL) Verification
+## 6. Closed-Loop Latency-in-the-Loop (LitL) Verification
 
 Injecting the measured RTX 5090 latencies directly into the deterministic 2D cut-in benchmark (`KinematicCutInEnv(obs_init_x=12.5)`, `ego_init_speed=12.0 m/s`, `collision_radius=2.4 m`, `control_dt=0.05 s`) with `SafetyGuard` enabled:
 
@@ -80,4 +108,14 @@ Injecting the measured RTX 5090 latencies directly into the deterministic 2D cut
 | TensorRT FP32 (measured) | 27.55 ms | **No** | — | **3.12 m** | 48 | 49.0 ms | 130.0 m/s³ |
 | **TensorRT FP16 (measured)** | **19.87 ms** | **No** | — | **3.12 m** | **48** | **49.0 ms** | **130.0 m/s³** |
 
-Reducing inference latency from `212.01 ms` to `19.87 ms` cuts average plan age by **84.1%** (`308.3 ms -> 49.0 ms`), halves peak braking jerk, increases minimum obstacle clearance by **+1.01 m**, and turns a rear-end cut-in collision into a safe stop.
+Reducing inference latency by an order of magnitude cuts average plan age by **84.1%** (`308.3 ms -> 49.0 ms`), halves peak braking jerk, increases minimum obstacle clearance by **+1.01 m**, and turns a rear-end cut-in collision into a safe stop.
+
+---
+
+## 7. Real-World Multi-View & BEV Replay Visualizations
+
+Each panel displays synchronized real `CAM_L0 | CAM_F0 | CAM_R0` views (top), BEV 200-candidate EPDMS heatmap + 3D GT obstacles + multi-precision trajectories vs. human expert GT (bottom-left), and 8-head EPDMS compliance probabilities + `SafetyGuard` telemetry (bottom-right):
+
+- **SafetyGuard Override in Real Traffic:** [`assets/real_scene_safety_override.png`](../assets/real_scene_safety_override.png)
+- **Urban Multi-Agent Cruise:** [`assets/real_scene_urban_cruise.png`](../assets/real_scene_urban_cruise.png)
+- **Dense Traffic Interaction:** [`assets/real_scene_dense_traffic.png`](../assets/real_scene_dense_traffic.png)

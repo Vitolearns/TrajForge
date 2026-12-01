@@ -1,0 +1,153 @@
+{
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "torch": "2.11.0+cu128",
+    "cuda": "12.8",
+    "tensorrt": "10.16.1.11"
+  },
+  "dataset": {
+    "source": "NAVSIM v2.2 warmup_two_stage (openscene_meta_datas + sensor_blobs)",
+    "calibration_scenes": 32,
+    "evaluation_scenes": 70,
+    "cities": [
+      "sg-one-north",
+      "us-ma-boston",
+      "us-pa-pittsburgh-hazelwood"
+    ]
+  },
+  "multi_precision_real_eval": {
+    "PyTorch_FP32": {
+      "num_scenes": 70,
+      "engine_size_mb": null,
+      "mean_ms": 210.214,
+      "p95_ms": 215.016,
+      "throughput_hz": 4.76,
+      "speedup_vs_pt_fp32": 1.0,
+      "total_nan_count": 0,
+      "top1_match_rate": 1.0,
+      "mean_l2_drift_vs_pt_m": 0.0,
+      "max_l2_drift_vs_pt_m": 0.0,
+      "mean_ade_2s_m": 0.6359,
+      "mean_fde_2s_m": 1.3667,
+      "mean_epdms_pred": 12.847,
+      "box_collision_rate_2s": 0.0143,
+      "box_collision_rate_4s": 0.1429
+    },
+    "TRT_FP32": {
+      "num_scenes": 70,
+      "engine_size_mb": 248.04,
+      "mean_ms": 26.988,
+      "p95_ms": 27.474,
+      "throughput_hz": 37.05,
+      "speedup_vs_pt_fp32": 7.79,
+      "total_nan_count": 0,
+      "top1_match_rate": 1.0,
+      "mean_l2_drift_vs_pt_m": 0.0,
+      "max_l2_drift_vs_pt_m": 0.0,
+      "mean_ade_2s_m": 0.6359,
+      "mean_fde_2s_m": 1.3667,
+      "mean_epdms_pred": 12.8476,
+      "box_collision_rate_2s": 0.0143,
+      "box_collision_rate_4s": 0.1429
+    },
+    "TRT_FP16": {
+      "num_scenes": 70,
+      "engine_size_mb": 116.13,
+      "mean_ms": 18.941,
+      "p95_ms": 19.141,
+      "throughput_hz": 52.8,
+      "speedup_vs_pt_fp32": 11.1,
+      "total_nan_count": 0,
+      "top1_match_rate": 0.8286,
+      "mean_l2_drift_vs_pt_m": 0.0572,
+      "max_l2_drift_vs_pt_m": 1.4251,
+      "mean_ade_2s_m": 0.6453,
+      "mean_fde_2s_m": 1.3758,
+      "mean_epdms_pred": 12.8481,
+      "box_collision_rate_2s": 0.0143,
+      "box_collision_rate_4s": 0.1429
+    },
+    "TRT_INT8_pure": {
+      "num_scenes": 70,
+      "engine_size_mb": 178.11,
+      "mean_ms": 35.578,
+      "p95_ms": 36.293,
+      "throughput_hz": 28.11,
+      "speedup_vs_pt_fp32": 5.91,
+      "total_nan_count": 0,
+      "top1_match_rate": 0.0,
+      "mean_l2_drift_vs_pt_m": 2.5142,
+      "max_l2_drift_vs_pt_m": 9.2518,
+      "mean_ade_2s_m": 0.9642,
+      "mean_fde_2s_m": 1.8283,
+      "mean_epdms_pred": 7.9784,
+      "box_collision_rate_2s": 0.0143,
+      "box_collision_rate_4s": 0.0857
+    },
+    "TRT_INT8_mixed": {
+      "num_scenes": 70,
+      "engine_size_mb": 89.35,
+      "mean_ms": 22.105,
+      "p95_ms": 22.656,
+      "throughput_hz": 45.24,
+      "speedup_vs_pt_fp32": 9.51,
+      "total_nan_count": 0,
+      "top1_match_rate": 0.1,
+      "mean_l2_drift_vs_pt_m": 0.4786,
+      "max_l2_drift_vs_pt_m": 2.4388,
+      "mean_ade_2s_m": 0.6459,
+      "mean_fde_2s_m": 1.3946,
+      "mean_epdms_pred": 12.8559,
+      "box_collision_rate_2s": 0.0143,
+      "box_collision_rate_4s": 0.1429
+    }
+  },
+  "safety_guard_real_ablation": {
+    "raw_argmax": {
+      "num_scenes": 70,
+      "mean_ade_2s_m": 0.6453,
+      "mean_fde_2s_m": 1.3758,
+      "box_collision_rate_2s": 0.0143,
+      "box_collision_rate_4s": 0.1429,
+      "mean_min_clearance_2s_m": 6.472,
+      "kinematic_violation_rate": 0.0571,
+      "mean_max_lat_accel_mps2": 0.495,
+      "mean_max_jerk_mps3": 2.81,
+      "override_rate": 0.0,
+      "fallback_rate": 0.0
+    },
+    "safety_guard_kin_risk": {
+      "num_scenes": 70,
+      "mean_ade_2s_m": 0.6341,
+      "mean_fde_2s_m": 1.3917,
+      "box_collision_rate_2s": 0.0143,
+      "box_collision_rate_4s": 0.1429,
+      "mean_min_clearance_2s_m": 6.438,
+      "kinematic_violation_rate": 0.0,
+      "mean_max_lat_accel_mps2": 0.498,
+      "mean_max_jerk_mps3": 2.525,
+      "override_rate": 0.1,
+      "fallback_rate": 0.0
+    },
+    "safety_guard_full_3d": {
+      "num_scenes": 70,
+      "mean_ade_2s_m": 0.998,
+      "mean_fde_2s_m": 2.2047,
+      "box_collision_rate_2s": 0.0,
+      "box_collision_rate_4s": 0.0143,
+      "mean_min_clearance_2s_m": 6.535,
+      "kinematic_violation_rate": 0.0,
+      "mean_max_lat_accel_mps2": 0.428,
+      "mean_max_jerk_mps3": 2.86,
+      "override_rate": 0.2714,
+      "fallback_rate": 0.1143
+    }
+  },
+  "visualizations": [
+    "assets/real_scene_safety_override.png",
+    "assets/real_scene_urban_cruise.png",
+    "assets/real_scene_dense_traffic.png"
+  ]
+}

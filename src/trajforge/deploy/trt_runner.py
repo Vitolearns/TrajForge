@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
 
 import numpy as np
 import torch
@@ -26,14 +25,22 @@ def build_trt_engine(
     onnx_path: str | Path,
     engine_path: str | Path,
     fp16: bool = True,
-    fp16_keep_sensitive_fp32: bool = True,
+    int8: bool = False,
+    calibrator=None,
+    fp16_keep_sensitive_fp32: bool = False,
+    int8_keep_decoder_fp16: bool = False,
     workspace_mb: int = 4096,
 ) -> Path:
     """Compile an ONNX model into a serialized TensorRT 10 engine.
 
-    When ``fp16=True`` and ``fp16_keep_sensitive_fp32=True``, numerically sensitive
-    layers (Softmax, Normalization, Reduce, Div, GridSample, TopK) are constrained
-    to FP32 while all Conv/MatMul/GEMM layers execute on FP16 Tensor Cores.
+    Supported precision strategies:
+    - FP32: ``fp16=False, int8=False``
+    - FP16 (pure): ``fp16=True, int8=False``
+    - FP16 (sensitive FP32-guarded): ``fp16=True, fp16_keep_sensitive_fp32=True``
+    - INT8 PTQ (pure): ``fp16=True, int8=True, calibrator=..., int8_keep_decoder_fp16=False``
+    - INT8 PTQ (mixed sensitivity fallback): ``fp16=True, int8=True, calibrator=..., int8_keep_decoder_fp16=True``
+      Quantizes ResNet-34 + FPN visual backbone & coarse projections in INT8 while keeping
+      geometry-sensitive deformable sampling, attention normalization, and EPDMS metric heads in FP16/FP32.
     """
     import tensorrt as trt
 
@@ -49,34 +56,90 @@ def build_trt_engine(
 
     config = builder.create_builder_config()
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, workspace_mb * (1 << 20))
+
     if fp16 and builder.platform_has_fast_fp16:
         config.set_flag(trt.BuilderFlag.FP16)
-        if fp16_keep_sensitive_fp32:
-            config.set_flag(trt.BuilderFlag.PREFER_PRECISION_CONSTRAINTS)
-            sensitive_types = {
-                trt.LayerType.SOFTMAX,
-                trt.LayerType.REDUCE,
-                trt.LayerType.NORMALIZATION,
-                trt.LayerType.GRID_SAMPLE,
-                trt.LayerType.TOPK,
-            }
-            for i in range(network.num_layers):
-                layer = network.get_layer(i)
-                lname = (layer.name or "").lower()
-                is_div = (
-                    layer.type == trt.LayerType.ELEMENTWISE
-                    and getattr(layer, "op", None) == trt.ElementWiseOperation.DIV
-                )
-                has_float_in = any(
-                    layer.get_input(k) is not None and layer.get_input(k).dtype in (trt.float32, trt.float16)
-                    for k in range(layer.num_inputs)
-                )
-                if has_float_in and (layer.type in sensitive_types or is_div or "metric_heads" in lname):
-                    layer.precision = trt.float32
-                    for out_idx in range(layer.num_outputs):
-                        out_tensor = layer.get_output(out_idx)
-                        if out_tensor is not None and out_tensor.dtype == trt.float32:
-                            layer.set_output_type(out_idx, trt.float32)
+
+    if int8:
+        if not builder.platform_has_fast_int8:
+            raise RuntimeError("INT8 is not supported on this GPU platform.")
+        if calibrator is None:
+            raise ValueError("INT8 engine build requires a calibrator instance.")
+        config.set_flag(trt.BuilderFlag.INT8)
+        config.int8_calibrator = calibrator
+
+    if (fp16 and fp16_keep_sensitive_fp32) or (int8 and int8_keep_decoder_fp16):
+        config.set_flag(trt.BuilderFlag.PREFER_PRECISION_CONSTRAINTS)
+
+    if fp16 and fp16_keep_sensitive_fp32 and not int8:
+        sensitive_types = {
+            trt.LayerType.SOFTMAX,
+            trt.LayerType.REDUCE,
+            trt.LayerType.NORMALIZATION,
+            trt.LayerType.GRID_SAMPLE,
+            trt.LayerType.TOPK,
+        }
+        for i in range(network.num_layers):
+            layer = network.get_layer(i)
+            lname = (layer.name or "").lower()
+            is_div = (
+                layer.type == trt.LayerType.ELEMENTWISE
+                and getattr(layer, "op", None) == trt.ElementWiseOperation.DIV
+            )
+            has_float_in = any(
+                layer.get_input(k) is not None and layer.get_input(k).dtype in (trt.float32, trt.float16)
+                for k in range(layer.num_inputs)
+            )
+            if has_float_in and (layer.type in sensitive_types or is_div or "metric_heads" in lname):
+                layer.precision = trt.float32
+                for out_idx in range(layer.num_outputs):
+                    out_tensor = layer.get_output(out_idx)
+                    if out_tensor is not None and out_tensor.dtype == trt.float32:
+                        layer.set_output_type(out_idx, trt.float32)
+
+    if int8 and int8_keep_decoder_fp16:
+        # Keep ResNet-34 + FPN backbone in INT8; protect geometric projection, deformable sampling,
+        # fine trajectory attention, and EPDMS metric heads in FP16/FP32 to preserve Top-1 ranking.
+        protected_substrings = (
+            "p_deform_model",
+            "t_deform_model",
+            "metric_heads",
+            "path_mlp",
+            "vel_mlp",
+            "traj_mlp",
+            "path_pos_embed",
+            "vel_pos_embed",
+            "_status_encoding",
+        )
+        protected_types = {
+            trt.LayerType.SOFTMAX,
+            trt.LayerType.NORMALIZATION,
+            trt.LayerType.GRID_SAMPLE,
+            trt.LayerType.TOPK,
+        }
+        for i in range(network.num_layers):
+            layer = network.get_layer(i)
+            if layer.type == trt.LayerType.SHAPE:
+                continue
+            lname = (layer.name or "").lower()
+            has_float_in = any(
+                layer.get_input(k) is not None and layer.get_input(k).dtype in (trt.float32, trt.float16)
+                for k in range(layer.num_inputs)
+            )
+            has_float_out = any(
+                layer.get_output(k) is not None and layer.get_output(k).dtype in (trt.float32, trt.float16)
+                for k in range(layer.num_outputs)
+            )
+            if not (has_float_in and has_float_out):
+                continue
+            if "metric_heads" in lname:
+                layer.precision = trt.float32
+                for out_idx in range(layer.num_outputs):
+                    out_tensor = layer.get_output(out_idx)
+                    if out_tensor is not None and out_tensor.dtype == trt.float32:
+                        layer.set_output_type(out_idx, trt.float32)
+            elif layer.type in protected_types or any(sub in lname for sub in protected_substrings):
+                layer.precision = trt.float16
 
     serialized = builder.build_serialized_network(network, config)
     if serialized is None:
@@ -103,9 +166,9 @@ class TensorRTPlannerEngine:
             raise RuntimeError(f"Failed to deserialize TensorRT engine: {engine_path}")
         self.context = self.engine.create_execution_context()
 
-        self.input_names: List[str] = []
-        self.output_names: List[str] = []
-        self.output_buffers: Dict[str, torch.Tensor] = {}
+        self.input_names: list[str] = []
+        self.output_names: list[str] = []
+        self.output_buffers: dict[str, torch.Tensor] = {}
 
         for idx in range(self.engine.num_io_tensors):
             name = self.engine.get_tensor_name(idx)
@@ -138,7 +201,7 @@ class TensorRTPlannerEngine:
         status_feature: torch.Tensor,
         projection_mat: torch.Tensor,
         image_wh: torch.Tensor,
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         feed = {
             "imgs": imgs.contiguous(),
             "status_feature": status_feature.contiguous(),
@@ -182,7 +245,7 @@ def benchmark_cuda_callable(
     else:
         torch.cuda.synchronize()
 
-    latencies_ms: List[float] = []
+    latencies_ms: list[float] = []
     for _ in range(benchmark_iters):
         start_ev = torch.cuda.Event(enable_timing=True)
         end_ev = torch.cuda.Event(enable_timing=True)
