@@ -107,5 +107,16 @@ class SafetyConfig:
     kinematic_roughness_weight: float = 0.15
     hysteresis_weight: float = 0.20
 
+    # Receding-horizon dynamic constant-velocity 3D obstacle avoidance (ego 3-circle vs. OBB)
+    ego_length_m: float = 4.6
+    ego_width_m: float = 1.9
+    dynamic_obstacle_clearance_m: float = 0.15
+    dynamic_horizon_steps: int = 4  # 2.0 s near-horizon hard CV gate
+    dynamic_soft_horizon_steps: int = 8  # 4.0 s far-horizon soft CV risk penalty
+    dynamic_soft_clearance_margin_m: float = 0.50
+    dynamic_soft_penalty_weight: float = 1.5
+    dynamic_substeps: int = 2
+    max_obstacle_speed_mps: float = 30.0
+
     # Deterministic emergency fallback parameters
     fallback_decel_mps2: float = 4.5

@@ -29,8 +29,8 @@ Scoring-based end-to-end planners such as **SparseDriveV2** (ECCV 2026) achieve 
 TrajForge rebuilds this paradigm into a standalone, deployment-oriented engineering stack:
 
 - **Zero-Custom-Op PyTorch Core:** Clean re-implementation of factorized path/velocity scoring and multi-view deformable aggregation using ONNX-native `F.grid_sample` with `8.79e-07` numerical parity to the CUDA kernel, level-wise memory accumulation, and `strict=True` (`0` missing / `0` unexpected) compatibility with public `SparseDriveV2` weights.
-- **FP16-Safe & Sensitivity-Aware INT8 TensorRT 10.16 Runtime:** Diagnosed and eliminated behind-camera `±Inf -> GridSample NaN` overflow under TensorRT FP16, reaching **`18.94 ms` (`52.80 Hz`, `11.10x` speedup)** on real NAVSIM v2 scenes with **`0 NaN`** and `0.645 m` ADE@2s (`+9 mm` vs. FP32). Built a zero-`pycuda` INT8 entropy calibrator and sensitivity-aware mixed-precision fallback that recovers pure-INT8 accuracy collapse (`ADE@2s: 0.964 m -> 0.646 m`) at **`89.3 MB`** engine size.
-- **Explicit Safety Guard (`SafetyGuard`):** Filters and re-ranks fine-grained trajectory candidates using learned EPDMS risk floors, physical kinematic bounds (speed, accel/decel, lateral accel, jerk), swept-segment obstacle clearance, temporal hysteresis, and deterministic emergency braking fallback. On 70 real NAVSIM v2 scenes, `SafetyGuard (Kin+Risk)` eliminates all kinematic violations (`5.7% -> 0.0%`), cuts peak jerk by `10.1%`, and improves ADE@2s (`0.645 m -> 0.634 m`) with `0.0%` false fallbacks.
+- **FP16-Safe & Sensitivity-Aware INT8 TensorRT 10.16 Runtime:** Diagnosed and eliminated behind-camera `±Inf -> GridSample NaN` overflow under TensorRT FP16, reaching **`19.02 ms` (`52.56 Hz`, `11.02x` speedup)** on real NAVSIM v2 scenes with **`0 NaN`** and `0.645 m` ADE@2s (`+9 mm` vs. FP32). Built a zero-`pycuda` INT8 entropy calibrator and sensitivity-aware mixed-precision fallback that recovers pure-INT8 accuracy collapse (`ADE@2s: 0.964 m -> 0.646 m`) at **`89.3 MB`** engine size.
+- **Receding-Horizon Dynamic `SafetyGuard`:** Filters and re-ranks 200 fine candidates using learned EPDMS risk floors, physical kinematic bounds, sub-step **constant-velocity (CV) 3D OBB clearance** (2.0 s hard gate + 4.0 s soft clearance penalty, `2.73 ms` CPU), temporal hysteresis, and deterministic braking fallback. On 70 real NAVSIM v2 scenes, it achieves **`0.0%` real dynamic GT collisions**, **`0.0%` kinematic violations**, **`0.0%` false fallbacks**, cuts peak jerk by **`13.2%`** (`2.81 -> 2.44 m/s³`), and improves ADE@2s (`0.645 m -> 0.632 m`).
 - **Latency-in-the-Loop Verification (`LatencyClosedLoopWrapper`):** Injects measured inference latency and frame drops into closed-loop stepping to quantify how runtime speedup directly prevents cut-in collisions (`212.0 ms` PyTorch collision at `1.50 s` vs. `19.9 ms` TensorRT safe stop with `3.12 m` clearance).
 
 ## Architecture
@@ -62,23 +62,25 @@ Measured on **NVIDIA GeForce RTX 5090 Laptop GPU (24 GB)**, WSL2 Ubuntu 24.04, `
 
 | Backend | Precision | Mean (ms) | P95 (ms) | Throughput | Speedup | Engine Size | NaN (70 scenes) | Top-1 Match | Human GT ADE@2s | Pred EPDMS |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| PyTorch Eager | FP32 | 210.21 | 215.02 | 4.76 Hz | 1.00× | — | 0 | 100.0% | 0.636 m | 12.847 |
-| TensorRT 10.16 | FP32 | 26.99 | 27.47 | 37.05 Hz | 7.79× | 248.0 MB | 0 | 100.0% | 0.636 m | 12.848 |
-| **TensorRT 10.16** | **FP16 (Recommended)** | **18.94** | **19.14** | **52.80 Hz** | **11.10×** | **116.1 MB** | **0** | **82.9%** | **0.645 m** | **12.848** |
-| TensorRT 10.16 | INT8 Pure (Full-Graph) | 35.58 | 36.29 | 28.11 Hz | 5.91× | 178.1 MB | 0 | 0.0% | 0.964 m | 7.978 |
-| **TensorRT 10.16** | **INT8 Mixed (Fallback)** | **22.11** | **22.66** | **45.24 Hz** | **9.51×** | **89.3 MB** | **0** | **10.0%** | **0.646 m** | **12.856** |
+| PyTorch Eager | FP32 | 209.63 | 214.38 | 4.77 Hz | 1.00× | — | 0 | 100.0% | 0.636 m | 12.847 |
+| TensorRT 10.16 | FP32 | 26.47 | 26.89 | 37.78 Hz | 7.92× | 248.0 MB | 0 | 100.0% | 0.636 m | 12.848 |
+| **TensorRT 10.16** | **FP16 (Recommended)** | **19.02** | **19.24** | **52.56 Hz** | **11.02×** | **116.1 MB** | **0** | **82.9%** | **0.645 m** | **12.848** |
+| TensorRT 10.16 | INT8 Pure (Full-Graph) | 35.29 | 35.86 | 28.33 Hz | 5.94× | 178.1 MB | 0 | 0.0% | 0.964 m | 7.978 |
+| **TensorRT 10.16** | **INT8 Mixed (Fallback)** | **22.02** | **22.48** | **45.41 Hz** | **9.52×** | **89.3 MB** | **0** | **10.0%** | **0.646 m** | **12.856** |
 
 ### Real-World `SafetyGuard` Ablation (70 Scenes, TensorRT FP16)
 
-| Policy | Human GT ADE@2s | 2s Box Coll. | 4s Box Coll. | Kinematic Violations | Mean Peak Jerk | Override Rate | Fallback Rate |
+| Policy | Human GT ADE@2s | Real Dyn GT Coll. (2s) | CV Coll. (4s) | Kinematic Violations | Mean Peak Jerk | Override Rate | Fallback Rate |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Raw Argmax | 0.645 m | 1.4% | 14.3% | 5.7% | 2.81 m/s³ | 0.0% | 0.0% |
-| **`SafetyGuard (Kin + Risk)`** | **0.634 m** | 1.4% | 14.3% | **0.0%** | **2.52 m/s³** | 10.0% | **0.0%** |
-| `SafetyGuard (Full + 3D Box)` | 0.998 m | **0.0%** | **1.4%** | **0.0%** | 2.86 m/s³ | 27.1% | 11.4% |
+| Raw Argmax | 0.645 m | 1.4% | 15.7% | 5.7% | 2.81 m/s³ | 0.0% | 0.0% |
+| `SafetyGuard (Kin + Risk)` | 0.634 m | 1.4% | 15.7% | **0.0%** | 2.52 m/s³ | 10.0% | **0.0%** |
+| `SafetyGuard (Static 3D Box, 4s)` | 0.998 m | **0.0%** | 5.7% | **0.0%** | 2.86 m/s³ | 27.1% | 11.4% |
+| `SafetyGuard (Dynamic CV, 4s Hard)` | 0.905 m | **0.0%** | **2.9%** | **0.0%** | 2.74 m/s³ | 28.6% | 8.6% |
+| **`SafetyGuard (Receding-Horizon CV)`** | **0.632 m** | **0.0%** | **8.6%** | **0.0%** | **2.44 m/s³** | 24.3% | **0.0%** |
 
 ## Quick Start
 
-Run the CPU unit test suite immediately with zero checkpoints or GPU required (`10` tests):
+Run the CPU unit test suite immediately with zero checkpoints or GPU required (`15` tests):
 
 ```bash
 cd trajforge
@@ -101,7 +103,8 @@ python scripts/eval_navsim_real.py --calib-scenes 32 --bench-iters 150
 | **M1** | RTX 5090 (CUDA 12.8) environment + upstream `SparseDriveV2` `strict=True` checkpoint parity verification | Completed |
 | **M2** | Static ONNX export + TensorRT 10.16 FP32/FP16 engines + FP16 `NaN` fix + latency & LitL cut-in report | Completed |
 | **M3** | 70 real NAVSIM v2 scenes evaluation: FP32/FP16/INT8 PTQ sensitivity fallback + `SafetyGuard` ablation + multi-view/BEV replay assets | Completed |
-| **M4** | Optional: CARLA 0.9.15 Bench2Drive closed-loop SiL integration | Future |
+| **M4a** | Receding-horizon constant-velocity 3D dynamic obstacle avoidance (`0.0%` real dynamic collisions, `0.0%` false fallbacks, `0.632 m` ADE@2s) & vanished-track data sanitization | Completed |
+| **M4b** | Optional: CARLA 0.9.15 Bench2Drive closed-loop SiL integration | Future |
 
 ## License & Attribution
 

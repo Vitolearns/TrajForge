@@ -138,11 +138,69 @@ class NavsimSceneSample:
     gt_boxes: np.ndarray  # [N, 7] (x, y, z, l, w, h, yaw) in ego frame
     gt_names: list[str]
     gt_future_traj: np.ndarray | None  # [T_gt, 3] in ego frame (4 steps @ 0.5s for frame 0)
+    gt_velocities: np.ndarray | None = None  # [N, 3] (vx, vy, vz) in ego frame
+    gt_future_boxes: list[tuple[np.ndarray, list[str]]] | None = None  # Future GT boxes transformed to frame-0 ego
     vis_rgb_views: list[np.ndarray] | None = None
 
     @property
     def inputs_tuple(self) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         return (self.imgs, self.status_feature, self.projection_mat, self.image_wh)
+
+
+def transform_boxes_between_ego_frames(
+    src_ego_pose: tuple[float, float, float],
+    dst_ego_pose: tuple[float, float, float],
+    src_boxes: np.ndarray,
+) -> np.ndarray:
+    """Transform ``[N, 7]`` 3D boxes from ``src_ego_pose`` into ``dst_ego_pose``."""
+    if src_boxes.size == 0:
+        return np.zeros((0, 7), dtype=np.float32)
+    sx, sy, syaw = src_ego_pose
+    dx, dy, dyaw = dst_ego_pose
+    cs, ss = float(np.cos(syaw)), float(np.sin(syaw))
+    rot_s = np.array([[cs, -ss], [ss, cs]], dtype=np.float64)
+    cd, sd = float(np.cos(-dyaw)), float(np.sin(-dyaw))
+    rot_d_inv = np.array([[cd, -sd], [sd, cd]], dtype=np.float64)
+
+    out = src_boxes.astype(np.float64).copy()
+    global_xy = out[:, :2] @ rot_s.T + np.array([sx, sy], dtype=np.float64)
+    out[:, :2] = (global_xy - np.array([dx, dy], dtype=np.float64)) @ rot_d_inv.T
+    out[:, 6] = _wrap_pi(out[:, 6] + syaw - dyaw)
+    return out.astype(np.float32)
+
+
+def sanitize_box_annotations(
+    gt_boxes: np.ndarray,
+    gt_names: list[str],
+    gt_velocities: np.ndarray | None = None,
+    min_dim_m: float = 0.1,
+    max_speed_mps: float = 30.0,
+) -> tuple[np.ndarray, list[str], np.ndarray]:
+    """Filter degenerate zero-size boxes and zero out non-physical velocity spikes.
+
+    OpenScene / NAVSIM pickle logs occasionally retain ``(0, 0)`` vanished-track
+    placeholder boxes whose finite-difference velocity spikes above 35–160 m/s.
+    """
+    if gt_boxes.size == 0:
+        return (
+            np.zeros((0, 7), dtype=np.float32),
+            [],
+            np.zeros((0, 3), dtype=np.float32),
+        )
+    boxes = np.asarray(gt_boxes, dtype=np.float32)
+    vels = (
+        np.nan_to_num(np.asarray(gt_velocities, dtype=np.float32), nan=0.0)
+        if gt_velocities is not None
+        else np.zeros((len(boxes), 3), dtype=np.float32)
+    )
+    valid = (boxes[:, 3] > min_dim_m) & (boxes[:, 4] > min_dim_m)
+    boxes = boxes[valid]
+    names = [gt_names[i] if i < len(gt_names) else "vehicle" for i, keep in enumerate(valid) if keep]
+    vels = vels[valid] if len(vels) == len(valid) else np.zeros((len(boxes), 3), dtype=np.float32)
+    if len(vels) > 0:
+        speeds = np.hypot(vels[:, 0], vels[:, 1])
+        vels[speeds > float(max_speed_mps)] = 0.0
+    return boxes, names, vels
 
 
 def load_navsim_warmup_dataset(
@@ -184,19 +242,30 @@ def load_navsim_warmup_dataset(
 
         # Extract future GT trajectory from remaining frames in the scene clip
         gt_future: np.ndarray | None = None
+        gt_future_boxes: list[tuple[np.ndarray, list[str]]] = []
         if len(frames) > frame_index + 1:
             ox, oy = float(curr["ego2global_translation"][0]), float(curr["ego2global_translation"][1])
             oyaw = _quat_to_yaw(np.asarray(curr["ego2global_rotation"], dtype=np.float64))
+            origin_pose = (ox, oy, oyaw)
             fut_list = []
             for fut_fr in frames[frame_index + 1 :]:
                 fx, fy = float(fut_fr["ego2global_translation"][0]), float(fut_fr["ego2global_translation"][1])
                 fyaw = _quat_to_yaw(np.asarray(fut_fr["ego2global_rotation"], dtype=np.float64))
                 fut_list.append([fx, fy, fyaw])
-            gt_future = global_poses_to_ego_frame((ox, oy, oyaw), np.asarray(fut_list, dtype=np.float64))
+                fut_anns = fut_fr.get("anns", {})
+                f_boxes_raw = np.asarray(fut_anns.get("gt_boxes", np.zeros((0, 7))), dtype=np.float32)
+                f_names = [str(n) for n in fut_anns.get("gt_names", [])]
+                f_boxes_clean, f_names_clean, _ = sanitize_box_annotations(f_boxes_raw, f_names)
+                f_boxes_ego0 = transform_boxes_between_ego_frames((fx, fy, fyaw), origin_pose, f_boxes_clean)
+                gt_future_boxes.append((f_boxes_ego0, f_names_clean))
+            gt_future = global_poses_to_ego_frame(origin_pose, np.asarray(fut_list, dtype=np.float64))
 
         anns = curr.get("anns", {})
-        gt_boxes = np.asarray(anns.get("gt_boxes", np.zeros((0, 7))), dtype=np.float32)
-        gt_names = [str(n) for n in anns.get("gt_names", [])]
+        gt_boxes, gt_names, gt_velocities = sanitize_box_annotations(
+            np.asarray(anns.get("gt_boxes", np.zeros((0, 7))), dtype=np.float32),
+            [str(n) for n in anns.get("gt_names", [])],
+            anns.get("gt_velocity_3d"),
+        )
 
         samples.append(
             NavsimSceneSample(
@@ -211,6 +280,8 @@ def load_navsim_warmup_dataset(
                 gt_boxes=gt_boxes,
                 gt_names=gt_names,
                 gt_future_traj=gt_future,
+                gt_velocities=gt_velocities,
+                gt_future_boxes=gt_future_boxes if gt_future_boxes else None,
                 vis_rgb_views=vis_imgs if keep_vis_images else None,
             )
         )
@@ -255,6 +326,37 @@ def sample_obstacle_clearance_points(
     return np.concatenate(pts, axis=0)
 
 
+_OBSTACLE_CLASSES = ("vehicle", "pedestrian", "bicycle", "generic_object", "traffic_cone", "barrier")
+_COLLISION_CLASSES = ("vehicle", "pedestrian", "bicycle", "barrier", "traffic_cone")
+
+
+def extract_dynamic_obstacles(
+    gt_boxes: np.ndarray,
+    gt_velocities: np.ndarray | None,
+    gt_names: list[str],
+    max_range_m: float = 55.0,
+    max_speed_mps: float = 30.0,
+) -> np.ndarray:
+    """Build ``[M, 7]`` ``(cx, cy, length, width, yaw, vx, vy)`` dynamic obstacle array in ego frame."""
+    if gt_boxes.size == 0:
+        return np.zeros((0, 7), dtype=np.float32)
+    gt_boxes, gt_names, vels = sanitize_box_annotations(gt_boxes, gt_names, gt_velocities, max_speed_mps=max_speed_mps)
+    rows: list[list[float]] = []
+    for idx, box in enumerate(gt_boxes):
+        name = gt_names[idx] if idx < len(gt_names) else "vehicle"
+        if name not in _OBSTACLE_CLASSES:
+            continue
+        cx, cy, _, length, width, _, yaw = [float(v) for v in box[:7]]
+        if cx < -10.0 or cx > max_range_m or abs(cy) > 25.0:
+            continue
+        vx = float(vels[idx, 0]) if idx < len(vels) else 0.0
+        vy = float(vels[idx, 1]) if idx < len(vels) else 0.0
+        rows.append([cx, cy, length, width, yaw, vx, vy])
+    if not rows:
+        return np.zeros((0, 7), dtype=np.float32)
+    return np.asarray(rows, dtype=np.float32)
+
+
 def check_trajectory_box_collision(
     trajectory: np.ndarray,
     gt_boxes: np.ndarray,
@@ -279,9 +381,11 @@ def check_trajectory_box_collision(
     collided = False
     for idx, box in enumerate(gt_boxes):
         name = gt_names[idx] if idx < len(gt_names) else "vehicle"
-        if name not in ("vehicle", "pedestrian", "bicycle", "barrier", "traffic_cone"):
+        if name not in _COLLISION_CLASSES:
             continue
         bx, by, _, bl, bw, _, byaw = [float(v) for v in box[:7]]
+        if bl <= 0.1 or bw <= 0.1:
+            continue
         if bx < -5.0 or bx > 60.0 or abs(by) > 25.0:
             continue
         hl, hw = 0.5 * bl, 0.5 * bw
@@ -304,3 +408,89 @@ def check_trajectory_box_collision(
                 if dist <= 0.0:
                     collided = True
     return collided, float(min_clearance)
+
+
+def _pose_vs_boxes_min_clearance(
+    pose: np.ndarray,
+    gt_boxes: np.ndarray,
+    gt_names: list[str],
+    ego_length: float = 4.6,
+    ego_width: float = 1.9,
+) -> float:
+    if gt_boxes.size == 0:
+        return 99.0
+    ego_radius = 0.5 * ego_width
+    disc_offsets = (-0.32 * ego_length, 0.0, 0.32 * ego_length)
+    px, py, pyaw = float(pose[0]), float(pose[1]), float(pose[2])
+    cp, sp = float(np.cos(pyaw)), float(np.sin(pyaw))
+    min_clr = 99.0
+    for idx, box in enumerate(gt_boxes):
+        name = gt_names[idx] if idx < len(gt_names) else "vehicle"
+        if name not in _COLLISION_CLASSES:
+            continue
+        bx, by, _, bl, bw, _, byaw = [float(v) for v in box[:7]]
+        if bl <= 0.1 or bw <= 0.1:
+            continue
+        if bx < -10.0 or bx > 75.0 or abs(by) > 30.0:
+            continue
+        hl, hw = 0.5 * bl, 0.5 * bw
+        cb, sb = float(np.cos(-byaw)), float(np.sin(-byaw))
+        for off in disc_offsets:
+            dx = px + off * cp - bx
+            dy = py + off * sp - by
+            lx = dx * cb - dy * sb
+            ly = dx * sb + dy * cb
+            qx = max(abs(lx) - hl, 0.0)
+            qy = max(abs(ly) - hw, 0.0)
+            dist = float(np.hypot(qx, qy)) - ego_radius
+            if dist < min_clr:
+                min_clr = dist
+    return float(min_clr)
+
+
+def check_trajectory_dynamic_box_collision(
+    trajectory: np.ndarray,
+    future_boxes_seq: list[tuple[np.ndarray, list[str]]],
+    ego_length: float = 4.6,
+    ego_width: float = 1.9,
+) -> tuple[bool, float]:
+    """Evaluate exact time-matched collision against real future GT 3D boxes at each step."""
+    steps = min(len(trajectory), len(future_boxes_seq))
+    if steps == 0:
+        return False, 99.0
+    min_clr = 99.0
+    for k in range(steps):
+        boxes_k, names_k = future_boxes_seq[k]
+        clr = _pose_vs_boxes_min_clearance(trajectory[k], boxes_k, names_k, ego_length, ego_width)
+        if clr < min_clr:
+            min_clr = clr
+    return bool(min_clr <= 0.0), float(min_clr)
+
+
+def check_trajectory_cv_box_collision(
+    trajectory: np.ndarray,
+    gt_boxes: np.ndarray,
+    gt_velocities: np.ndarray | None,
+    gt_names: list[str],
+    dt: float = 0.5,
+    ego_length: float = 4.6,
+    ego_width: float = 1.9,
+    horizon_steps: int | None = None,
+) -> tuple[bool, float]:
+    """Evaluate time-matched collision against constant-velocity extrapolated 3D boxes."""
+    if gt_boxes.size == 0:
+        return False, 99.0
+    traj = trajectory[:horizon_steps] if horizon_steps is not None else trajectory
+    boxes_clean, names_clean, vels = sanitize_box_annotations(gt_boxes, gt_names, gt_velocities)
+    if boxes_clean.size == 0:
+        return False, 99.0
+    min_clr = 99.0
+    for k, pose in enumerate(traj):
+        t = (k + 1) * float(dt)
+        shifted = boxes_clean.copy()
+        shifted[:, 0] = shifted[:, 0] + vels[:, 0] * t
+        shifted[:, 1] = shifted[:, 1] + vels[:, 1] * t
+        clr = _pose_vs_boxes_min_clearance(pose, shifted, names_clean, ego_length, ego_width)
+        if clr < min_clr:
+            min_clr = clr
+    return bool(min_clr <= 0.0), float(min_clr)

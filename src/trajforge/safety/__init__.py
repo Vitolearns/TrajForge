@@ -1,3 +1,3 @@
-from .guard import SafetyConfig, SafetyGuard, SafetyVerdict
+from .guard import DynamicObstacle, SafetyConfig, SafetyGuard, SafetyVerdict
 
-__all__ = ["SafetyConfig", "SafetyGuard", "SafetyVerdict"]
+__all__ = ["DynamicObstacle", "SafetyConfig", "SafetyGuard", "SafetyVerdict"]

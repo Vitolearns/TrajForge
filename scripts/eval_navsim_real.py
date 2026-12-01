@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import platform
+import time
 from dataclasses import asdict
 from pathlib import Path
 
@@ -17,6 +18,9 @@ from trajforge.config import SafetyConfig, TrajForgeConfig
 from trajforge.data.navsim_loader import (
     NavsimSceneSample,
     check_trajectory_box_collision,
+    check_trajectory_cv_box_collision,
+    check_trajectory_dynamic_box_collision,
+    extract_dynamic_obstacles,
     load_navsim_warmup_dataset,
     sample_obstacle_clearance_points,
 )
@@ -117,7 +121,7 @@ def render_scene_panel(
         ys = np.concatenate([[0.0], tr[:, 1]])
         ax_bev.plot(-ys, xs, color=cmap(norm_s[idx]), alpha=0.14 + 0.35 * norm_s[idx], linewidth=0.9, zorder=2)
 
-    # Draw real 3D GT obstacle boxes
+    # Draw real 3D GT obstacle boxes + constant-velocity motion arrows for moving agents
     for idx, box in enumerate(sample.gt_boxes):
         cx, cy, _, bl, bw, _, byaw = [float(v) for v in box[:7]]
         if cx < -10 or cx > 50 or abs(cy) > 24:
@@ -125,6 +129,17 @@ def render_scene_panel(
         name = sample.gt_names[idx] if idx < len(sample.gt_names) else "vehicle"
         col = "#f97316" if name == "vehicle" else ("#ec4899" if name == "pedestrian" else "#a855f7")
         _draw_rotated_box(ax_bev, cx, cy, bl, bw, byaw, color=col, alpha=0.72)
+        if sample.gt_velocities is not None and idx < len(sample.gt_velocities):
+            vx, vy = float(sample.gt_velocities[idx, 0]), float(sample.gt_velocities[idx, 1])
+            if np.hypot(vx, vy) >= 0.8:
+                # Plot 1.0 s constant-velocity forecast vector in BEV plot coords (-y_ego, x_ego)
+                ax_bev.annotate(
+                    "",
+                    xy=(-(cy + vy), cx + vx),
+                    xytext=(-cy, cx),
+                    arrowprops=dict(arrowstyle="->", color="#fde047", lw=1.3, alpha=0.85),
+                    zorder=6,
+                )
 
     # Draw ego vehicle footprint
     _draw_rotated_box(ax_bev, 0.0, 0.0, 4.6, 1.9, 0.0, color="#38bdf8", alpha=0.95, lw=1.6)
@@ -141,7 +156,7 @@ def render_scene_panel(
     _plot_traj(fp16_traj, "TensorRT FP16 (19.9ms)", "#facc15", ls=":", lw=2.5, marker="^", ms=3.5, z=8)
     _plot_traj(int8_traj, "TensorRT INT8-Mixed", "#c084fc", ls="-.", lw=2.0, marker="d", ms=3.0, z=8)
     guard_lbl = "SafetyGuard (Fallback Brake)" if guard_verdict.fallback_triggered else (
-        "SafetyGuard (Override)" if guard_verdict.raw_top1_overridden else "SafetyGuard (Verified)"
+        "SafetyGuard Dyn-CV (Override)" if guard_verdict.raw_top1_overridden else "SafetyGuard Dyn-CV (Verified)"
     )
     _plot_traj(guard_verdict.trajectory, guard_lbl, "#22c55e", ls="-", lw=3.0, marker="o", ms=4.0, z=10)
 
@@ -234,6 +249,7 @@ def main() -> None:
     parser.add_argument("--bench-iters", type=int, default=150)
     parser.add_argument("--out-json", type=Path, default=Path("results/navsim_real_eval.json"))
     parser.add_argument("--vis-dir", type=Path, default=Path("assets"))
+    parser.add_argument("--rebuild-int8", action="store_true", help="Force rebuilding cached INT8 TensorRT engines.")
     args = parser.parse_args()
 
     assert torch.cuda.is_available(), "CUDA GPU is required."
@@ -281,7 +297,7 @@ def main() -> None:
     runners: dict[str, TensorRTPlannerEngine] = {}
     engine_sizes_mb: dict[str, float] = {}
     for name, eng_path, use_fp16, use_int8, keep_dec_fp16 in engines_spec:
-        if use_int8 or not eng_path.exists():
+        if (use_int8 and args.rebuild_int8) or not eng_path.exists():
             print(f"Building {name} -> {eng_path} ...")
             calibrator = (
                 make_int8_calibrator(calib_inputs, cache_file=calib_cache, algorithm="entropy", device="cuda:0")
@@ -431,18 +447,43 @@ def main() -> None:
         )
 
     # SafetyGuard Ablation on the 70 real scenes using TensorRT FP16 outputs
-    guard_cfg = SafetyConfig(
+    guard_cfg_rh = SafetyConfig(
         min_no_collision_prob=0.55,
         min_drivable_area_prob=0.60,
         max_lat_accel_mps2=3.5,
         max_jerk_mps3=6.0,
         kinematic_roughness_weight=0.15,
+        dynamic_obstacle_clearance_m=0.15,
+        dynamic_horizon_steps=4,
+        dynamic_soft_horizon_steps=8,
+        dynamic_soft_clearance_margin_m=0.50,
+        dynamic_soft_penalty_weight=1.5,
+        dynamic_substeps=2,
     )
-    guard = SafetyGuard(guard_cfg)
+    guard_cfg_4s = SafetyConfig(
+        min_no_collision_prob=0.55,
+        min_drivable_area_prob=0.60,
+        max_lat_accel_mps2=3.5,
+        max_jerk_mps3=6.0,
+        kinematic_roughness_weight=0.15,
+        dynamic_obstacle_clearance_m=0.15,
+        dynamic_horizon_steps=8,
+        dynamic_soft_penalty_weight=0.0,
+        dynamic_substeps=2,
+    )
+    guard = SafetyGuard(guard_cfg_rh)
+    guard_4s = SafetyGuard(guard_cfg_4s)
 
-    ablation_modes = ["raw_argmax", "safety_guard_kin_risk", "safety_guard_full_3d"]
+    ablation_modes = [
+        "raw_argmax",
+        "safety_guard_kin_risk",
+        "safety_guard_static_3d",
+        "safety_guard_dynamic_cv_4s",
+        "safety_guard_dynamic_cv_rh",
+    ]
     ablation_records: dict[str, list[dict]] = {m: [] for m in ablation_modes}
-    guard_verdicts_full = []
+    guard_verdicts_dyn = []
+    dyn_guard_times_ms: list[float] = []
 
     for item in cached_outputs:
         sample: NavsimSceneSample = item["sample"]
@@ -450,30 +491,55 @@ def main() -> None:
         logits = item["fp16_logits"]
         raw_traj = item["fp16_traj"]
         obs_pts = sample_obstacle_clearance_points(sample.gt_boxes, sample.gt_names, max_range_m=45.0)
+        dyn_obs = extract_dynamic_obstacles(sample.gt_boxes, sample.gt_velocities, sample.gt_names, max_range_m=55.0)
 
         v_kin = guard.select(cands, logits, ego_speed=sample.ego_speed, obstacle_points=None)
-        v_full = guard.select(
+        v_static = guard.select(
             cands, logits, ego_speed=sample.ego_speed, obstacle_points=obs_pts, min_obstacle_clearance_m=1.4
         )
-        guard_verdicts_full.append(v_full)
+        v_dyn_4s = guard_4s.select(
+            cands,
+            logits,
+            ego_speed=sample.ego_speed,
+            dynamic_obstacles=dyn_obs,
+        )
+        t0 = time.perf_counter()
+        v_dyn_rh = guard.select(
+            cands,
+            logits,
+            ego_speed=sample.ego_speed,
+            dynamic_obstacles=dyn_obs,
+        )
+        dyn_guard_times_ms.append((time.perf_counter() - t0) * 1000.0)
+        guard_verdicts_dyn.append(v_dyn_rh)
 
         mode_trajs = {
             "raw_argmax": (raw_traj, False, False),
             "safety_guard_kin_risk": (v_kin.trajectory, v_kin.raw_top1_overridden, v_kin.fallback_triggered),
-            "safety_guard_full_3d": (v_full.trajectory, v_full.raw_top1_overridden, v_full.fallback_triggered),
+            "safety_guard_static_3d": (v_static.trajectory, v_static.raw_top1_overridden, v_static.fallback_triggered),
+            "safety_guard_dynamic_cv_4s": (v_dyn_4s.trajectory, v_dyn_4s.raw_top1_overridden, v_dyn_4s.fallback_triggered),
+            "safety_guard_dynamic_cv_rh": (v_dyn_rh.trajectory, v_dyn_rh.raw_top1_overridden, v_dyn_rh.fallback_triggered),
         }
         for mode_name, (tr, overridden, fallback) in mode_trajs.items():
             kin = guard.evaluate_kinematics(tr[None, ...], ego_speed=sample.ego_speed)
             kin_viol = bool(
-                (kin["max_speed"][0] > guard_cfg.max_speed_mps)
-                or (kin["max_accel"][0] > guard_cfg.max_accel_mps2)
-                or (kin["min_accel"][0] < -guard_cfg.max_decel_mps2)
-                or (kin["max_lat_accel"][0] > guard_cfg.max_lat_accel_mps2)
-                or (kin["max_jerk"][0] > guard_cfg.max_jerk_mps3)
+                (kin["max_speed"][0] > guard_cfg_rh.max_speed_mps)
+                or (kin["max_accel"][0] > guard_cfg_rh.max_accel_mps2)
+                or (kin["min_accel"][0] < -guard_cfg_rh.max_decel_mps2)
+                or (kin["max_lat_accel"][0] > guard_cfg_rh.max_lat_accel_mps2)
+                or (kin["max_jerk"][0] > guard_cfg_rh.max_jerk_mps3)
             )
             ade_2s, fde_2s = _compute_ade_fde(tr, sample.gt_future_traj) if sample.gt_future_traj is not None else (0.0, 0.0)
             coll_2s, clr_2s = check_trajectory_box_collision(tr, sample.gt_boxes, sample.gt_names, horizon_steps=4)
             coll_4s, clr_4s = check_trajectory_box_collision(tr, sample.gt_boxes, sample.gt_names, horizon_steps=8)
+            dyn_gt_coll_2s, dyn_gt_clr_2s = (
+                check_trajectory_dynamic_box_collision(tr, sample.gt_future_boxes)
+                if sample.gt_future_boxes is not None
+                else (False, 99.0)
+            )
+            cv_coll_4s, cv_clr_4s = check_trajectory_cv_box_collision(
+                tr, sample.gt_boxes, sample.gt_velocities, sample.gt_names, dt=guard_cfg_rh.dt, horizon_steps=8
+            )
             ablation_records[mode_name].append(
                 {
                     "scene_id": sample.scene_id,
@@ -483,6 +549,10 @@ def main() -> None:
                     "clr_2s_m": clr_2s,
                     "coll_4s": coll_4s,
                     "clr_4s_m": clr_4s,
+                    "dyn_gt_coll_2s": dyn_gt_coll_2s,
+                    "dyn_gt_clr_2s_m": dyn_gt_clr_2s,
+                    "cv_coll_4s": cv_coll_4s,
+                    "cv_clr_4s_m": cv_clr_4s,
                     "kin_violation": kin_viol,
                     "max_lat_accel": float(kin["max_lat_accel"][0]),
                     "max_jerk": float(kin["max_jerk"][0]),
@@ -498,19 +568,24 @@ def main() -> None:
             "num_scenes": len(recs),
             "mean_ade_2s_m": round(float(np.mean([r["ade_2s_m"] for r in recs])), 4),
             "mean_fde_2s_m": round(float(np.mean([r["fde_2s_m"] for r in recs])), 4),
+            "dyn_gt_collision_rate_2s": round(float(np.mean([r["dyn_gt_coll_2s"] for r in recs])), 4),
+            "cv_collision_rate_4s": round(float(np.mean([r["cv_coll_4s"] for r in recs])), 4),
             "box_collision_rate_2s": round(float(np.mean([r["coll_2s"] for r in recs])), 4),
             "box_collision_rate_4s": round(float(np.mean([r["coll_4s"] for r in recs])), 4),
-            "mean_min_clearance_2s_m": round(float(np.mean([min(r["clr_2s_m"], 25.0) for r in recs])), 3),
+            "mean_min_dyn_clearance_2s_m": round(float(np.mean([min(r["dyn_gt_clr_2s_m"], 25.0) for r in recs])), 3),
             "kinematic_violation_rate": round(float(np.mean([r["kin_violation"] for r in recs])), 4),
             "mean_max_lat_accel_mps2": round(float(np.mean([r["max_lat_accel"] for r in recs])), 3),
             "mean_max_jerk_mps3": round(float(np.mean([r["max_jerk"] for r in recs])), 3),
             "override_rate": round(float(np.mean([r["overridden"] for r in recs])), 4),
             "fallback_rate": round(float(np.mean([r["fallback"] for r in recs])), 4),
         }
+        if m_name == "safety_guard_dynamic_cv_rh":
+            ablation_summary[m_name]["mean_guard_cpu_ms"] = round(float(np.mean(dyn_guard_times_ms)), 3)
         s = ablation_summary[m_name]
         print(
-            f"[ABLATION] {m_name:22s} | ADE@2s={s['mean_ade_2s_m']:.3f}m | Coll2s={s['box_collision_rate_2s']*100:.1f}% | "
-            f"Coll4s={s['box_collision_rate_4s']*100:.1f}% | KinViol={s['kinematic_violation_rate']*100:.1f}% | "
+            f"[ABLATION] {m_name:26s} | ADE@2s={s['mean_ade_2s_m']:.3f}m | "
+            f"DynGT2s={s['dyn_gt_collision_rate_2s']*100:.1f}% | CV4s={s['cv_collision_rate_4s']*100:.1f}% | "
+            f"Stat2s={s['box_collision_rate_2s']*100:.1f}% | KinViol={s['kinematic_violation_rate']*100:.1f}% | "
             f"MaxJerk={s['mean_max_jerk_mps3']:.2f} | Override={s['override_rate']*100:.1f}% | Fallback={s['fallback_rate']*100:.1f}%"
         )
 
@@ -519,10 +594,10 @@ def main() -> None:
     # 2) Scene where SafetyGuard overrode raw top-1 (if any)
     # 3) Different city / higher speed cruise
     picked_indices: list[tuple[int, str, str]] = []
-    # Find an override scene with ego_speed > 3.0 m/s
-    for idx, (item, v) in enumerate(zip(cached_outputs, guard_verdicts_full)):
+    # Find a Dynamic-CV override scene with ego_speed > 3.0 m/s
+    for idx, (item, v) in enumerate(zip(cached_outputs, guard_verdicts_dyn)):
         if v.raw_top1_overridden and not v.fallback_triggered and item["sample"].ego_speed > 3.0:
-            picked_indices.append((idx, "real_scene_safety_override.png", "[SafetyGuard Override]"))
+            picked_indices.append((idx, "real_scene_safety_override.png", "[SafetyGuard Dyn-CV Override]"))
             break
     # Find a fast moving multi-vehicle scene (prefer Boston or Singapore)
     for idx, item in enumerate(cached_outputs):
@@ -533,7 +608,7 @@ def main() -> None:
             picked_indices.append((idx, "real_scene_urban_cruise.png", "[Urban Multi-Agent Cruise]"))
             break
     # Find a Singapore or fallback/dense-traffic scene
-    for idx, (item, v) in enumerate(zip(cached_outputs, guard_verdicts_full)):
+    for idx, (item, v) in enumerate(zip(cached_outputs, guard_verdicts_dyn)):
         if any(idx == p[0] for p in picked_indices):
             continue
         s = item["sample"]
@@ -550,7 +625,7 @@ def main() -> None:
     rendered_files = []
     for idx, fname, tag in picked_indices:
         item = cached_outputs[idx]
-        v = guard_verdicts_full[idx]
+        v = guard_verdicts_dyn[idx]
         out_png = args.vis_dir / fname
         render_scene_panel(
             sample=item["sample"],
