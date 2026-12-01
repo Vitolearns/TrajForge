@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 import torch
@@ -142,13 +142,16 @@ class DeformableFeatureAggregation(nn.Module):
         points_2d = torch.matmul(
             projection_mat[:, :, None, None], pts_extend[:, None, ..., None]
         ).squeeze(-1)  # [B, C, A, P, 4]
-        depth = points_2d[..., 2]
-        mask = depth > 1e-5
-        points_2d = points_2d[..., :2] / torch.clamp(points_2d[..., 2:3], min=1e-5)
-        mask = mask & (points_2d[..., 0] > 0.0) & (points_2d[..., 1] > 0.0)
+        depth = points_2d[..., 2:3]
+        valid_depth = depth > 1e-4
+        safe_depth = torch.where(valid_depth, depth, torch.ones_like(depth))
+        points_2d = points_2d[..., :2] / safe_depth
+        mask = valid_depth.squeeze(-1) & (points_2d[..., 0] > 0.0) & (points_2d[..., 1] > 0.0)
         if image_wh is not None:
             points_2d = points_2d / image_wh[:, :, None, None]
             mask = mask & (points_2d[..., 0] < 1.0) & (points_2d[..., 1] < 1.0)
+        # Sanitize out-of-bounds/behind-camera coordinates so FP16 GridSample never sees +/-Inf
+        points_2d = torch.where(mask.unsqueeze(-1), points_2d, torch.zeros_like(points_2d))
         return points_2d, mask
 
     def _get_weights(
@@ -171,7 +174,7 @@ class DeformableFeatureAggregation(nn.Module):
                 bs, num_anchor, self.num_cams, self.num_levels, self.num_pts, self.num_groups
             )
             any_valid = mask_expanded.sum(dim=2, keepdim=True) != 0
-            weights = weights.masked_fill((~mask_expanded) & any_valid, float("-inf"))
+            weights = weights.masked_fill((~mask_expanded) & any_valid, -1e4)
 
         weights = (
             weights.reshape(bs, num_anchor, -1, self.num_groups)

@@ -51,8 +51,14 @@ def deformable_sample_and_aggregate(
         & (points_2d[..., 1] < 1.0)
     )  # [B, N_pts, N_cam]
 
+    # Replace invalid coordinates with 0.5 before grid_sample so FP16 TensorRT never evaluates +/-Inf
+    safe_points_2d = torch.where(
+        valid_mask.unsqueeze(-1),
+        points_2d,
+        torch.full_like(points_2d, 0.5),
+    )
     # Map [0, 1] -> [-1, 1] and reshape to [B * N_cam, N_pts, 1, 2] for 2D grid_sample
-    grid = (points_2d * 2.0 - 1.0).permute(0, 2, 1, 3).contiguous()
+    grid = (safe_points_2d * 2.0 - 1.0).permute(0, 2, 1, 3).contiguous()
     grid = grid.reshape(bs * num_cams, num_pts, 1, 2)
 
     valid_cam_first = valid_mask.permute(0, 2, 1).to(dtype=feature_maps[0].dtype)  # [B, N_cam, N_pts]

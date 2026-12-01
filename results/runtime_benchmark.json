@@ -1,0 +1,225 @@
+{
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "torch": "2.11.0+cu128",
+    "cuda": "12.8",
+    "tensorrt": "10.16.1.11"
+  },
+  "model": {
+    "parameters_millions": 50.88,
+    "checkpoint": "sparsedrive_navsimv2_90p3.ckpt",
+    "anchors_loaded": [
+      "path_anchor_path",
+      "trajectory_anchor_path",
+      "velocity_anchor_path"
+    ]
+  },
+  "onnx_export": {
+    "onnx_path": "/home/aiden/e2e_assets/engines/trajforge_planner_b1.onnx",
+    "opset_version": 17,
+    "input_shapes": {
+      "imgs": [
+        1,
+        3,
+        3,
+        256,
+        512
+      ],
+      "status_feature": [
+        1,
+        8
+      ],
+      "projection_mat": [
+        1,
+        3,
+        4,
+        4
+      ],
+      "image_wh": [
+        1,
+        3,
+        2
+      ]
+    },
+    "output_shapes": {
+      "selected_trajectory": [
+        1,
+        8,
+        3
+      ],
+      "candidate_trajectories": [
+        1,
+        200,
+        8,
+        3
+      ],
+      "metric_logits": [
+        1,
+        8,
+        200
+      ],
+      "traj_scores": [
+        1,
+        200
+      ]
+    },
+    "max_abs_diff_traj": 0.0,
+    "max_abs_diff_scores": 2.384185791015625e-05,
+    "top1_agreement": true
+  },
+  "pytorch_fp32": {
+    "backend": "PyTorch",
+    "precision": "FP32",
+    "batch_size": 1,
+    "warmup_iters": 30,
+    "benchmark_iters": 150,
+    "mean_ms": 212.00807657877604,
+    "p50_ms": 211.55774688720703,
+    "p95_ms": 217.4846580505371,
+    "p99_ms": 219.8092250061035,
+    "throughput_hz": 4.71680143576242
+  },
+  "pytorch_amp_fp16": {
+    "backend": "PyTorch-AMP",
+    "precision": "FP16",
+    "batch_size": 1,
+    "warmup_iters": 30,
+    "benchmark_iters": 150,
+    "mean_ms": 209.6431820678711,
+    "p50_ms": 209.38249969482422,
+    "p95_ms": 214.47012786865236,
+    "p99_ms": 215.9516502380371,
+    "throughput_hz": 4.770009642747429
+  },
+  "pytorch_stage_breakdown": {
+    "backbone_fpn_mean_ms": 6.115323820114136,
+    "factorized_decoder_mean_ms": 206.06608016967775
+  },
+  "tensorrt": {
+    "FP32": {
+      "backend": "TensorRT",
+      "precision": "FP32",
+      "batch_size": 1,
+      "warmup_iters": 30,
+      "benchmark_iters": 150,
+      "mean_ms": 27.55077564239502,
+      "p50_ms": 27.368192672729492,
+      "p95_ms": 28.763603115081786,
+      "p99_ms": 29.551967067718504,
+      "throughput_hz": 36.2966187587548
+    },
+    "FP16_pure": {
+      "backend": "TensorRT",
+      "precision": "FP16_pure",
+      "batch_size": 1,
+      "warmup_iters": 30,
+      "benchmark_iters": 150,
+      "mean_ms": 19.872614809672037,
+      "p50_ms": 19.495583534240723,
+      "p95_ms": 21.64584913253784,
+      "p99_ms": 22.234107093811033,
+      "throughput_hz": 50.320504351208896
+    },
+    "FP16_mixed": {
+      "backend": "TensorRT",
+      "precision": "FP16_mixed",
+      "batch_size": 1,
+      "warmup_iters": 30,
+      "benchmark_iters": 150,
+      "mean_ms": 22.484003461201986,
+      "p50_ms": 22.15425682067871,
+      "p95_ms": 24.55583600997925,
+      "p99_ms": 25.029019908905028,
+      "throughput_hz": 44.476065026656975
+    }
+  },
+  "quantization_parity": {
+    "PyTorch_AMP_FP16": {
+      "num_samples": 20,
+      "nan_count": 0,
+      "top1_match_count": 15,
+      "top1_match_rate": 0.75,
+      "mean_l2_drift_m": 0.05138023276231252,
+      "max_l2_drift_m": 0.970472514629364,
+      "max_abs_score_diff": 1.4866647720336914
+    },
+    "FP32": {
+      "num_samples": 20,
+      "nan_count": 0,
+      "top1_match_count": 17,
+      "top1_match_rate": 0.85,
+      "mean_l2_drift_m": 0.0485236257314682,
+      "max_l2_drift_m": 0.970472514629364,
+      "max_abs_score_diff": 1.2169389724731445,
+      "engine_size_mb": 248.04
+    },
+    "FP16_pure": {
+      "num_samples": 20,
+      "nan_count": 0,
+      "top1_match_count": 15,
+      "top1_match_rate": 0.75,
+      "mean_l2_drift_m": 0.006774816100733006,
+      "max_l2_drift_m": 0.12857648730278015,
+      "max_abs_score_diff": 1.654250144958496,
+      "engine_size_mb": 116.13
+    },
+    "FP16_mixed": {
+      "num_samples": 20,
+      "nan_count": 0,
+      "top1_match_count": 14,
+      "top1_match_rate": 0.7,
+      "mean_l2_drift_m": 0.055239690348753354,
+      "max_l2_drift_m": 0.9705110192298889,
+      "max_abs_score_diff": 1.751138687133789,
+      "engine_size_mb": 116.55
+    }
+  },
+  "latency_in_the_loop_cut_in": {
+    "pytorch_fp32_measured": {
+      "profile_name": "pytorch_fp32_measured",
+      "collided": true,
+      "collision_time_s": 1.5000000000000007,
+      "min_clearance_m": 2.109374999999984,
+      "mean_speed_mps": 12.000000000000018,
+      "max_jerk_mps3": 259.99999999999943,
+      "plans_committed": 6,
+      "frames_dropped": 0,
+      "mean_plan_age_ms": 308.33333333333337
+    },
+    "tensorrt_fp32_measured": {
+      "profile_name": "tensorrt_fp32_measured",
+      "collided": false,
+      "collision_time_s": null,
+      "min_clearance_m": 3.117499999999982,
+      "mean_speed_mps": 6.746419270833347,
+      "max_jerk_mps3": 130.00000000000682,
+      "plans_committed": 48,
+      "frames_dropped": 0,
+      "mean_plan_age_ms": 48.958333333333336
+    },
+    "tensorrt_fp16_pure_measured": {
+      "profile_name": "tensorrt_fp16_pure_measured",
+      "collided": false,
+      "collision_time_s": null,
+      "min_clearance_m": 3.117499999999982,
+      "mean_speed_mps": 6.746419270833347,
+      "max_jerk_mps3": 130.00000000000682,
+      "plans_committed": 48,
+      "frames_dropped": 0,
+      "mean_plan_age_ms": 48.958333333333336
+    },
+    "tensorrt_fp16_mixed_measured": {
+      "profile_name": "tensorrt_fp16_mixed_measured",
+      "collided": false,
+      "collision_time_s": null,
+      "min_clearance_m": 3.117499999999982,
+      "mean_speed_mps": 6.746419270833347,
+      "max_jerk_mps3": 130.00000000000682,
+      "plans_committed": 48,
+      "frames_dropped": 0,
+      "mean_plan_age_ms": 48.958333333333336
+    }
+  }
+}
