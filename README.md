@@ -18,11 +18,11 @@ TensorRT runtime and dynamic safety gate for end-to-end driving planners
 </p>
 
 <p align="center">
-  <img src="assets/real_scene_safety_override.png" alt="Real-world NAVSIM v2 replay" width="100%">
+  <img src="assets/navsim_realtime_replay.gif" alt="Real-world NAVSIM v2 receding-horizon replay" width="100%">
 </p>
 
 <p align="center">
-  <i>NAVSIM v2 real-world replay: 3-view camera input, 200-candidate BEV score map, dynamic 3D obstacle velocities, and multi-precision trajectories.</i>
+  <i>Real-world NAVSIM v2 receding-horizon replay (TensorRT 10.16 FP16 + Dynamic SafetyGuard across Boston, Pittsburgh, and Singapore).</i>
 </p>
 
 ## About
@@ -70,15 +70,23 @@ Measured on an RTX 5090 Laptop GPU (24 GB, `sm_120`), PyTorch `2.11.0+cu128`, Te
 
 In the closed-loop cut-in benchmark (`obs_init_x=12.5 m`, `v_ego=12 m/s`), injecting measured PyTorch latency (`212.0 ms`) leads to a collision at `1.50 s`, while measured TensorRT FP16 latency (`19.9 ms`) brakes to a safe stop with `3.12 m` clearance.
 
+<p align="center">
+  <img src="assets/litl_cutin_comparison.gif" alt="Closed-loop latency-in-the-loop cut-in comparison" width="100%">
+</p>
+
+<p align="center">
+  <i>Latency-in-the-loop cut-in rollout: PyTorch FP32 (212 ms, collision at 1.50 s) vs. TensorRT FP16 (19.9 ms, safe stop with 3.12 m clearance).</i>
+</p>
+
 <table align="center">
   <tr>
     <td align="center" width="50%">
-      <img src="assets/real_scene_urban_cruise.png" alt="Urban cruise" width="100%">
-      <i>Urban multi-agent cruise</i>
+      <img src="assets/real_scene_safety_override.png" alt="SafetyGuard override" width="100%">
+      <i>Multi-precision trajectories vs. human GT &amp; SafetyGuard override</i>
     </td>
     <td align="center" width="50%">
       <img src="assets/real_scene_dense_traffic.png" alt="Dense traffic" width="100%">
-      <i>Dense traffic interaction</i>
+      <i>Dense urban traffic interaction</i>
     </td>
   </tr>
 </table>
@@ -117,6 +125,7 @@ python scripts/prepare_assets.py
 python scripts/benchmark_runtime.py --iters 150 --parity-samples 20
 python scripts/eval_navsim_real.py --calib-scenes 32 --bench-iters 150
 python scripts/plot_benchmarks.py
+python scripts/render_demos.py
 ```
 
 ## License

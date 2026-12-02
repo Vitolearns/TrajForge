@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <img src="assets/real_scene_safety_override.png" alt="NAVSIM v2 真实道路回放" width="100%">
+  <img src="assets/navsim_realtime_replay.gif" alt="NAVSIM v2 真实道路滚动时域回放" width="100%">
 </p>
 
 <p align="center">
-  <i>NAVSIM v2 真实道路回放：三路相机输入、BEV 200 候选打分热力图、动态 3D 障碍物速度矢量与多精度规划轨迹。</i>
+  <i>NAVSIM v2 真实道路滚动时域回放（TensorRT 10.16 FP16 + 动态 SafetyGuard，波士顿 / 匹兹堡 / 新加坡）。</i>
 </p>
 
 ## 简介
@@ -70,11 +70,19 @@ TensorRT FP16 候选轨迹上的 `SafetyGuard` 消融（70 场景）：
 
 在急切入时延闭环测试中（`obs_init_x=12.5 m`，`v_ego=12 m/s`），注入实测 PyTorch 耗时（`212.0 ms`）会在 `1.50 s` 发生碰撞，而注入 TensorRT FP16 耗时（`19.9 ms`）能够以 `3.12 m` 安全间距刹停。
 
+<p align="center">
+  <img src="assets/litl_cutin_comparison.gif" alt="时延在环急切入左右分屏对比" width="100%">
+</p>
+
+<p align="center">
+  <i>时延在环急切入闭环对比：PyTorch FP32（212 ms，1.50 s 碰撞）vs. TensorRT FP16（19.9 ms，3.12 m 安全刹停）。</i>
+</p>
+
 <table align="center">
   <tr>
     <td align="center" width="50%">
-      <img src="assets/real_scene_urban_cruise.png" alt="城市多车巡航" width="100%">
-      <i>城市多车巡航</i>
+      <img src="assets/real_scene_safety_override.png" alt="多精度轨迹与 SafetyGuard 接管" width="100%">
+      <i>多精度轨迹与人类真值对比及 SafetyGuard 接管</i>
     </td>
     <td align="center" width="50%">
       <img src="assets/real_scene_dense_traffic.png" alt="密集交通交互" width="100%">
@@ -117,6 +125,7 @@ python scripts/prepare_assets.py
 python scripts/benchmark_runtime.py --iters 150 --parity-samples 20
 python scripts/eval_navsim_real.py --calib-scenes 32 --bench-iters 150
 python scripts/plot_benchmarks.py
+python scripts/render_demos.py
 ```
 
 ## 协议

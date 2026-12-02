@@ -24,6 +24,7 @@ dist/
 *.npy
 *.mp4
 *.gif
+!assets/*.gif
 
 # Local workspace notes and raw experiment dumps
 results/raw/
